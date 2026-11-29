@@ -3,7 +3,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
-from config import HOST, PORT, FRONTEND_DIR
+from config import HOST, PORT, FRONTEND_DIR, PRODUCTION
 from core import session
 from core.request import Request
 from core.response import error
@@ -43,6 +43,8 @@ def resolve_static(url_path):
     """Ubah URL jadi path file di frontend/. URL bersih: /Pages/login -> Pages/login.html."""
     try:
         rel = unquote(url_path).lstrip("/")
+        if not rel or "\x00" in rel:
+            return None
         if not os.path.splitext(rel)[1]:
             rel += ".html"  # tanpa ekstensi dianggap halaman HTML
         full = os.path.realpath(os.path.join(ROOT, rel))
@@ -51,10 +53,20 @@ def resolve_static(url_path):
             return None  # keluar dari folder frontend (path traversal)
     except ValueError:
         return None
-    if os.path.normcase(full) == os.path.normcase(ROOT_INDEX) and os.path.isfile(full):
+
+    rel_parts = os.path.relpath(full, ROOT).split(os.sep)
+    # Tolak file/folder tersembunyi (mis. .env, .git, .htaccess)
+    if any(part.startswith(".") for part in rel_parts):
+        return None
+
+    ext = os.path.splitext(full)[1].lower()
+    if ext not in CONTENT_TYPES or not os.path.isfile(full):
+        return None
+
+    if os.path.normcase(full) == os.path.normcase(ROOT_INDEX):
         return full
-    first = os.path.relpath(full, ROOT).split(os.sep)[0]
-    if os.path.normcase(first) not in ALLOWED_DIRS or not os.path.isfile(full):
+    first = rel_parts[0]
+    if os.path.normcase(first) not in ALLOWED_DIRS:
         return None
     return full
 
@@ -78,6 +90,16 @@ def access_level(full):
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "Perpustakaan"
+    timeout = 15
+
+    def _send_security_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        if PRODUCTION:
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 
     def do_GET(self):
         self._handle()
@@ -88,6 +110,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             request = Request(self)
             if request.path.startswith("/api/"):
+                if not request.is_same_origin():
+                    error("Permintaan lintas-origin tidak diizinkan", 403).send(self)
+                    return
                 router.dispatch(request).send(self)
             elif request.method != "GET":
                 error("Method tidak diizinkan", 405).send(self)
@@ -96,8 +121,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._redirect(LOGIN_PAGE + ("?" + query if query else ""))
             else:
                 self._serve_static(request)
-        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
-            # Diabaikan karena klien sudah menutup koneksi (misal refresh browser)
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError, TimeoutError):
+            # Diabaikan karena klien sudah menutup koneksi atau timeout
             pass
         except Exception:
             traceback.print_exc()
@@ -105,9 +130,17 @@ class Handler(BaseHTTPRequestHandler):
                 error("Terjadi kesalahan pada server", 500).send(self)
             except Exception:
                 pass  # Mencegah error susulan jika socket sudah tertutup
+
     def _current_user(self, request):
-        user_id = session.get_user_id(request.cookies.get(session.COOKIE_NAME))
-        return User.find_by_id(user_id) if user_id else None
+        token = request.cookies.get(session.COOKIE_NAME)
+        user_id = session.get_user_id(token)
+        if not user_id:
+            return None
+        user = User.find_by_id(user_id)
+        if user is None or user.get("status") not in (None, "active"):
+            session.destroy(token)
+            return None
+        return user
 
     def _serve_static(self, request):
         full = resolve_static(request.path)
@@ -137,15 +170,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", CONTENT_TYPES.get(ext, "application/octet-stream"))
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("X-Content-Type-Options", "nosniff")
+        if level != "public":
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        else:
+            self.send_header("Cache-Control", "no-cache")
+        self._send_security_headers()
         self.end_headers()
         self.wfile.write(data)
 
     def _redirect(self, location):
+        # Pastikan redirect tetap internal (tolak '//domain-luar' atau karakter newline)
+        clean = location.replace("\r", "").replace("\n", "")
+        if not clean.startswith("/") or clean.startswith("//"):
+            clean = LOGIN_PAGE
         self.send_response(302)
-        self.send_header("Location", location)
+        self.send_header("Location", clean)
         self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self._send_security_headers()
         self.end_headers()
 
 

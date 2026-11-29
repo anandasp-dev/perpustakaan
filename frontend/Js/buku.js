@@ -12,6 +12,7 @@ if (window.lucide) lucide.createIcons();
   const KATEGORI_LAYAR = {};
   Object.keys(KATEGORI).forEach(function (label) { KATEGORI_LAYAR[KATEGORI[label]] = label; });
   const WARNA = ["#1d4ed8", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd"];   // warna garis di samping judul
+  const ISBN_BERSIH_RE = /^(?:\d{9}[\dX]|\d{13})$/;
 
   // ---------------- alat bantu kecil ----------------
   function angka(n) { return Number(n || 0).toLocaleString("id-ID"); }
@@ -21,6 +22,19 @@ if (window.lucide) lucide.createIcons();
     return String(teks ?? "").replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
+  }
+
+  function validasiIsbn(raw) {
+    const teks = String(raw || "").trim().toUpperCase();
+    if (!teks) return { nilai: "", galat: "" };
+    if (teks.length > 20 || !/^[0-9X\- ]+$/.test(teks)) {
+      return { nilai: "", galat: "ISBN harus 10 atau 13 digit (boleh menggunakan tanda hubung)." };
+    }
+    const ringkas = teks.replace(/[-\s]/g, "");
+    if (!ISBN_BERSIH_RE.test(ringkas)) {
+      return { nilai: "", galat: "ISBN harus 10 atau 13 digit angka." };
+    }
+    return { nilai: teks.replace(/\s+/g, ""), galat: "" };
   }
 
   function toast(teks, galat) {
@@ -59,25 +73,67 @@ if (window.lucide) lucide.createIcons();
     return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) };
   }
 
-  // ---------------- sampul ----------------
+  // ---------------- sampul & isbn ----------------
   function urlSampul(cover) {
-    if (!cover) return "";
-    if (cover.indexOf("/") !== -1) return encodeURI(cover.charAt(0) === "/" ? cover : "/" + cover);
-    return "/assets/" + encodeURIComponent(cover);
+    const raw = String(cover || "").trim();
+    if (!raw || raw.indexOf("..") !== -1) return "";
+    if (/^https?:\/\//i.test(raw)) return encodeURI(raw);
+    if (/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(raw)) return raw;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return "";
+    if (raw.indexOf("/") !== -1) {
+      const cleanPath = "/" + raw.replace(/^\/+/, "");
+      return encodeURI(cleanPath);
+    }
+    return "/assets/" + encodeURIComponent(raw);
   }
 
-  // kolom "Sampul" ditambahkan lewat JS ke bagian bawah form (HTML temanmu tidak diubah)
-  function buatKolomSampul(form, kunci) {
-    const kolom = document.createElement("div");
-    kolom.className = "field";
-    kolom.innerHTML =
+  // susun kolom ISBN & Sampul secara otomatis agar sejajar 2 kolom di desktop dan rapi di HP
+  function siapkanKolomTambahan(form, kunci) {
+    const badanModal = form.querySelector(".modal-body") || form;
+    let inputIsbn = document.getElementById(kunci + "Isbn");
+    let wadahSampul = badanModal;
+
+    if (inputIsbn) {
+      const fieldIsbn = inputIsbn.closest(".field");
+      const barisLama = fieldIsbn && fieldIsbn.parentElement &&
+        fieldIsbn.parentElement.classList.contains("field-row")
+        ? fieldIsbn.parentElement
+        : null;
+
+      if (barisLama && barisLama.children.length === 1) {
+        wadahSampul = barisLama;
+      } else if (!barisLama && fieldIsbn) {
+        const barisBaru = document.createElement("div");
+        barisBaru.className = "field-row";
+        badanModal.appendChild(barisBaru);
+        barisBaru.appendChild(fieldIsbn);
+        wadahSampul = barisBaru;
+      }
+    } else {
+      const barisBaru = document.createElement("div");
+      barisBaru.className = "field-row";
+      badanModal.appendChild(barisBaru);
+
+      const kolomIsbn = document.createElement("div");
+      kolomIsbn.className = "field";
+      kolomIsbn.innerHTML =
+        '<label for="' + kunci + 'Isbn">ISBN (opsional)</label>' +
+        '<input type="text" id="' + kunci + 'Isbn" name="isbn" maxlength="20" placeholder="Contoh: 978-602-03-3295-6">';
+      barisBaru.appendChild(kolomIsbn);
+      inputIsbn = kolomIsbn.querySelector("input");
+      wadahSampul = barisBaru;
+    }
+
+    const kolomSampul = document.createElement("div");
+    kolomSampul.className = "field";
+    kolomSampul.innerHTML =
       '<label for="' + kunci + 'Sampul">Sampul (opsional)</label>' +
       '<input type="file" id="' + kunci + 'Sampul" accept="image/png,image/jpeg,image/webp">' +
-      '<img alt="Pratinjau sampul" style="display:none;margin-top:10px;max-height:120px;border-radius:8px;">';
-    (form.querySelector(".modal-body") || form).appendChild(kolom);
+      '<img alt="Pratinjau sampul" style="display:none;margin-top:10px;max-height:110px;border-radius:8px;border:1px solid #e2e8f0;">';
+    wadahSampul.appendChild(kolomSampul);
 
-    const input = kolom.querySelector("input");
-    const gambar = kolom.querySelector("img");
+    const inputSampul = kolomSampul.querySelector("input");
+    const gambar = kolomSampul.querySelector("img");
     let blobAktif = "";
 
     function tampil(url) {
@@ -88,15 +144,16 @@ if (window.lucide) lucide.createIcons();
       gambar.style.display = url ? "block" : "none";
       if (url) gambar.src = url;
     }
-    input.addEventListener("change", function () {
-      if (!input.files.length) {
+
+    inputSampul.addEventListener("change", function () {
+      if (!inputSampul.files.length) {
         tampil("");
         return;
       }
-      const file = input.files[0];
+      const file = inputSampul.files[0];
       if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
         toast("Sampul harus berformat JPG, PNG, atau WEBP.", true);
-        input.value = "";
+        inputSampul.value = "";
         tampil("");
         return;
       }
@@ -104,7 +161,15 @@ if (window.lucide) lucide.createIcons();
       tampil(objUrl);
       blobAktif = objUrl;
     });
-    return { input: input, tampil: tampil, reset: function () { input.value = ""; tampil(""); } };
+
+    return {
+      isbn: inputIsbn,
+      sampul: {
+        input: inputSampul,
+        tampil: tampil,
+        reset: function () { inputSampul.value = ""; tampil(""); }
+      }
+    };
   }
 
   // memperkecil gambar di browser (maks 480x640) lalu mengubahnya jadi teks (data URL, JPEG)
@@ -203,15 +268,16 @@ if (window.lucide) lucide.createIcons();
 
   // ---------------- menggambar tabel ----------------
   function barisHtml(b) {
+    const id = Number(b.id) || 0;
     const tersedia = b.status === "available";
-    return '<tr data-id="' + b.id + '">' +
+    return '<tr data-id="' + id + '">' +
       '<td class="muted">' + esc(b.code) + "</td>" +
-      '<td><div class="book-title"><span class="bar" style="background:' + WARNA[b.id % WARNA.length] +
+      '<td><div class="book-title"><span class="bar" style="background:' + WARNA[id % WARNA.length] +
         '"></span><b>' + esc(b.title) + "</b></div></td>" +
       '<td class="muted">' + esc(b.author) + "</td>" +
       "<td>" + esc(KATEGORI_LAYAR[b.category] || b.category || "\u2014") + "</td>" +
-      "<td>" + b.total + "</td>" +
-      '<td class="num-blue">' + b.available + "</td>" +
+      "<td>" + Number(b.total || 0) + "</td>" +
+      '<td class="num-blue">' + Number(b.available || 0) + "</td>" +
       '<td><span class="status ' + (tersedia ? "status-active" : "status-loan") + '">' +
         (tersedia ? "Tersedia" : "Dipinjam") + "</span></td>" +
       '<td><div class="actions">' +
@@ -323,8 +389,13 @@ if (window.lucide) lucide.createIcons();
   const formTambah = document.getElementById("bookForm");
   const formUbah = document.getElementById("editBookForm");
   const formHapus = modalHapus.querySelector("form");
-  const sampulTambah = buatKolomSampul(formTambah, "b");
-  const sampulUbah = buatKolomSampul(formUbah, "e");
+
+  const tambahanTambah = siapkanKolomTambahan(formTambah, "b");
+  const tambahanUbah = siapkanKolomTambahan(formUbah, "e");
+  const inputIsbnTambah = tambahanTambah.isbn;
+  const inputIsbnUbah = tambahanUbah.isbn;
+  const sampulTambah = tambahanTambah.sampul;
+  const sampulUbah = tambahanUbah.sampul;
 
   function buka(modal) { modal.classList.add("show"); }
   function tutup(modal) { modal.classList.remove("show"); }
@@ -353,6 +424,7 @@ if (window.lucide) lucide.createIcons();
 
   document.getElementById("openAddBook").addEventListener("click", function () {
     formTambah.reset();
+    inputIsbnTambah.value = "";
     document.getElementById("bStatus").value = "Tersedia";
     document.getElementById("bStatus").disabled = true;   // buku baru selalu tersedia
     sampulTambah.reset();
@@ -365,10 +437,12 @@ if (window.lucide) lucide.createIcons();
     const author = document.getElementById("bPenulis").value.trim();
     const category = KATEGORI[document.getElementById("bKategori").value];
     const total = Number(bStok.value);
+    const cekIsbn = validasiIsbn(inputIsbnTambah.value);
 
     if (!title) { toast("Judul buku wajib diisi.", true); return; }
     if (!author) { toast("Nama penulis wajib diisi.", true); return; }
     if (!category) { toast("Pilih kategori buku.", true); return; }
+    if (cekIsbn.galat) { toast(cekIsbn.galat, true); return; }
     if (!Number.isInteger(total) || total < 1) { toast("Jumlah stok minimal 1 eksemplar.", true); return; }
 
     const tombol = formTambah.querySelector('button[type="submit"]');
@@ -378,6 +452,7 @@ if (window.lucide) lucide.createIcons();
         title: title,
         author: author,
         category: category,
+        isbn: cekIsbn.nilai,
         total: total
       }));
 
@@ -417,6 +492,7 @@ if (window.lucide) lucide.createIcons();
       document.getElementById("ePenulis").value = b.author;
       document.getElementById("eKategori").value = KATEGORI_LAYAR[b.category] || "";
       document.getElementById("eStok").value = b.total;
+      inputIsbnUbah.value = b.isbn || "";
       document.getElementById("eStatus").value = b.status === "available" ? "Tersedia" : "Dipinjam";
       document.getElementById("eStatus").disabled = true;
       sampulUbah.reset();
@@ -436,10 +512,12 @@ if (window.lucide) lucide.createIcons();
     const author = document.getElementById("ePenulis").value.trim();
     const category = KATEGORI[document.getElementById("eKategori").value];
     const total = Number(document.getElementById("eStok").value);
+    const cekIsbn = validasiIsbn(inputIsbnUbah.value);
 
     if (!title) { toast("Judul buku wajib diisi.", true); return; }
     if (!author) { toast("Nama penulis wajib diisi.", true); return; }
     if (!category) { toast("Pilih kategori buku.", true); return; }
+    if (cekIsbn.galat) { toast(cekIsbn.galat, true); return; }
     if (!Number.isInteger(total) || total < 0) { toast("Jumlah stok tidak valid.", true); return; }
 
     const tombol = formUbah.querySelector('button[type="submit"]');
@@ -449,6 +527,7 @@ if (window.lucide) lucide.createIcons();
         title: title,
         author: author,
         category: category,
+        isbn: cekIsbn.nilai,
         total: total
       }));
 

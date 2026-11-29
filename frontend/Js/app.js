@@ -73,6 +73,16 @@
     });
   }
 
+  function safeUrl(url, fallback) {
+    const raw = String(url ?? "").trim();
+    if (!raw) return fallback || "";
+    if (raw.startsWith("//")) return fallback || "";
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(raw)) return raw;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return fallback || "";
+    return raw;
+  }
+
   function buildPageUrl(pageName, queryString) {
     const useHtml = window.location.pathname.endsWith(".html");
     let base;
@@ -160,6 +170,24 @@
   };
 
   document.addEventListener("click", function (e) {
+    const notifItem = e.target.closest("[data-notif-id]");
+    if (notifItem) {
+      const notifId = notifItem.getAttribute("data-notif-id");
+      if (notifId) window.openMemberNotificationItem(notifId);
+      return;
+    }
+
+    const loanBtn = e.target.closest("[data-loan-action]");
+    if (loanBtn) {
+      const action = loanBtn.getAttribute("data-loan-action");
+      const loanId = loanBtn.getAttribute("data-loan-id");
+      if (loanId) {
+        if (action === "renew") window.openRenewModal(loanId);
+        if (action === "cancel") window.openCancelModal(loanId);
+      }
+      return;
+    }
+
     if (e.target.classList && e.target.classList.contains("modal-backdrop")) {
       e.target.classList.add("hidden");
     }
@@ -419,7 +447,7 @@
     listEl.innerHTML = state.notifications
       .map(
         (item) => `
-      <div class="notif-drop-item${item.unread ? " unread" : ""}" onclick="openMemberNotificationItem('${esc(item.id)}')">
+      <div class="notif-drop-item${item.unread ? " unread" : ""}" data-notif-id="${esc(item.id)}">
         <div class="notif-item-icon ${esc(item.type)}">${getNotifSvg(item.icon)}</div>
         <div class="notif-item-body">
           <div class="notif-item-title">${esc(item.title)}</div>
@@ -480,8 +508,9 @@
     const pending = !!loan.pending;
     const activeDue = loan.renewed ? loan.extendedDueDate : loan.dueDate;
     const remainingText = loan.renewed ? "Diperpanjang 1 kali" : loan.daysLeftText;
-    const coverMarkup = loan.coverImage
-      ? `<img src="${esc(loan.coverImage)}" alt="${esc(loan.title)}" class="loan-cover-img" />`
+    const coverSrc = safeUrl(loan.coverImage);
+    const coverMarkup = coverSrc
+      ? `<img src="${esc(coverSrc)}" alt="${esc(loan.title)}" class="loan-cover-img" />`
       : `<div class="loan-cover-art ${esc(loan.coverTheme || "theme-ochre")}">
            <div class="loan-cover-art-title">${esc(loan.title)}</div>
            <div class="loan-cover-art-author">${esc(loan.author)}</div>
@@ -512,7 +541,7 @@
       ? `<span class="loan-remaining">Sisa waktu
            <strong class="loan-countdown" data-expires="${Number(loan.expiresAt) || 0}">${formatCountdown(loan.expiresAt - Date.now())}</strong>
          </span>
-         <button type="button" class="btn-renew btn-cancel" onclick="openCancelModal('${esc(loan.id)}')">
+         <button type="button" class="btn-renew btn-cancel" data-loan-action="cancel" data-loan-id="${esc(loan.id)}">
            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
              <line x1="18" y1="6" x2="6" y2="18"></line>
              <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -524,7 +553,8 @@
            type="button"
            class="btn-renew"
            ${loan.renewed ? "disabled" : ""}
-           onclick="openRenewModal('${esc(loan.id)}')"
+           data-loan-action="renew"
+           data-loan-id="${esc(loan.id)}"
          >
            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
              <polyline points="23 4 23 10 17 10"></polyline>
@@ -556,8 +586,9 @@
   }
 
   function createHistoryCardHTML(item) {
-    const coverMarkup = item.coverImage
-      ? `<img src="${esc(item.coverImage)}" alt="${esc(item.title)}" class="loan-cover-img" />`
+    const coverSrc = safeUrl(item.coverImage);
+    const coverMarkup = coverSrc
+      ? `<img src="${esc(coverSrc)}" alt="${esc(item.title)}" class="loan-cover-img" />`
       : `<div class="loan-cover-art ${esc(item.coverTheme || "theme-ochre")}">
            <div class="loan-cover-art-title">${esc(item.title)}</div>
            <div class="loan-cover-art-author">${esc(item.author)}</div>
@@ -593,10 +624,11 @@
 
   function createBookCardHTML(book, includeActionButton) {
     const detailUrl = esc(buildPageUrl("buku", `id=${encodeURIComponent(book.id)}`));
+    const coverSrc = safeUrl(book.cover, "/assets/Book%20cover.png");
     return `
       <div class="book-item-wrapper">
         <article class="book-card">
-          <img src="${esc(book.cover)}" alt="${esc(book.title)}" class="book-thumb" />
+          <img src="${esc(coverSrc)}" alt="${esc(book.title)}" class="book-thumb" />
           <div class="book-card-body">
             <h3 class="book-card-title">${esc(book.title)}</h3>
             <div class="book-card-author">${esc(book.author)}</div>
@@ -1139,7 +1171,7 @@
     const borrowBtn = document.getElementById("detail-borrow-btn");
 
     if (coverEl) {
-      coverEl.src = book.cover;
+      coverEl.src = safeUrl(book.cover, "/assets/Book%20cover.png");
       coverEl.alt = book.title;
     }
     if (catEl) catEl.textContent = book.category;

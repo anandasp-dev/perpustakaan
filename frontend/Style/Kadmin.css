@@ -1,3 +1,6 @@
+/* =========================================================
+   HALAMAN ADMINISTRASI & MANAJEMEN AKUN ADMIN
+   ========================================================= */
 .admin-search {
     display: flex;
     align-items: flex-end;
@@ -13,8 +16,9 @@
 
 .search-col label {
     display: block;
-    font-size: 11px;
-    font-weight: bold;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-main);
     margin-bottom: 6px;
 }
 
@@ -26,16 +30,17 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 10px;
+    font-size: 12px;
     color: var(--muted);
-    padding-bottom: 12px;
+    padding-bottom: 8px;
+    white-space: nowrap;
 }
 
 .section-row {
     display: flex;
     align-items: baseline;
     gap: 12px;
-    margin: 24px 0 14px;
+    margin: 26px 0 14px;
 }
 
 .section-row .section-title {
@@ -43,84 +48,117 @@
 }
 
 .section-row .muted {
-    font-size: 10px;
+    font-size: 12.5px;
 }
 
-.admin-table th,
+.admin-table th {
+    text-align: left;
+    padding: 13px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    background: #f8fafc;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+}
+
 .admin-table td {
     text-align: left;
-    padding: 14px 10px;
+    padding: 14px 12px;
+    border-top: 1px solid #f1f5f9;
+    font-size: 13px;
+    color: var(--text-body);
+    vertical-align: middle;
+    font-variant-numeric: tabular-nums;
 }
 
 .admin-table th:first-child,
 .admin-table td:first-child {
-    padding-left: 16px;
+    padding-left: 18px;
 }
 
 .admin-name b,
 .login-time {
-    font-size: 11px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-main);
 }
 
 .admin-name small,
 .login-time small {
     display: block;
-    font-size: 9px;
+    font-size: 12px;
+    font-weight: 400;
     color: var(--muted);
-    margin-top: 3px;
-}
-
-.login-time small {
-    font-weight: normal;
+    margin-top: 2px;
 }
 
 .access-note {
-    background: #eff6ff;
-    border: 1px solid var(--blue-soft);
-    border-radius: 12px;
-    padding: 16px 18px;
-    margin-top: 16px;
+    background: var(--blue-tint);
+    border: 1px solid #d5e3fb;
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin-top: 18px;
 }
 
 .access-note b {
     display: block;
-    font-size: 12px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--navy-800);
     margin-bottom: 6px;
 }
 
 .access-note p {
-    font-size: 10px;
+    font-size: 12.5px;
     line-height: 1.6;
-    color: var(--muted);
+    color: var(--text-body);
 }
 
-/* notif berhasil */
-
+/* ---------------- FORM & VALIDASI MODAL ADMIN ---------------- */
 #adminModal .field input,
-#adminModal .field select {
-    padding: 13px 14px;
+#adminModal .field select,
+#editAdminModal .field input,
+#editAdminModal .field select {
+    padding: 10px 14px;
 }
 
 .field input.invalid {
     border-color: #dc2626;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
+.alert-error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
 }
 
 .alert-error b {
     display: block;
-    font-size: 12px;
+    font-size: 13px;
+    font-weight: 700;
 }
 
 .alert-error p {
-    font-size: 11px;
-    margin-top: 2px;
+    font-size: 12px;
+    margin-top: 3px;
+    line-height: 1.5;
 }
 
 .info-strip {
-    background: #eff6ff;
-    border-radius: 8px;
-    padding: 10px 12px;
-    font-size: 10px;
-    color: var(--muted);
+    background: var(--blue-tint);
+    border: 1px solid #d5e3fb;
+    border-radius: 10px;
+    padding: 11px 14px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-body);
 }
 
 .toast[hidden] {
@@ -129,34 +167,33 @@
 
 .toast b {
     display: block;
-    font-size: 12px;
+    font-size: 13px;
+    font-weight: 600;
 }
 
 .toast p {
-    font-size: 10px;
+    font-size: 12px;
     margin-top: 2px;
-}
-
-#editAdminModal .field input,
-#editAdminModal .field select {
-    padding: 13px 14px;
 }
 
 .admin-summary {
     background: #f8fafc;
-    border-radius: 10px;
-    padding: 12px 14px;
-    margin-top: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-top: 14px;
 }
 
 .admin-summary b {
     display: block;
-    font-size: 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-main);
 }
 
 .admin-summary small {
     display: block;
-    font-size: 10px;
+    font-size: 12px;
     color: var(--muted);
     margin-top: 3px;
 }
@@ -164,11 +201,12 @@
 .modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.45);
+    background: rgba(15, 23, 42, 0.48);
+    backdrop-filter: blur(3px);
     display: none;
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    padding: 18px;
     z-index: 1000;
 }
 
@@ -177,29 +215,30 @@
 }
 
 .s-hint {
-    font-size: 10px;
+    font-size: 12px;
     color: var(--muted);
-    line-height: 1.5;
+    line-height: 1.55;
     margin-top: 4px;
 }
 
-/*not found*/
-
+/* ---------------- EMPTY STATE & CLEAR BUTTON ---------------- */
 .empty-state {
     text-align: center;
-    padding: 36px 0 12px;
+    padding: 40px 16px 20px;
 }
 
 .empty-state b {
     display: block;
     font-size: 16px;
+    font-weight: 700;
+    color: var(--text-main);
 }
 
 .empty-state p {
-    font-size: 10px;
+    font-size: 12.5px;
     color: var(--muted);
-    text-align: left;
-    margin-top: 40px;
+    text-align: center;
+    margin-top: 8px;
 }
 
 #emptyRow td {
@@ -207,7 +246,8 @@
 }
 
 .clear-wrap .btn-outline {
-    padding: 12px 16px;
+    min-height: 42px;
+    padding: 10px 16px;
     white-space: nowrap;
 }
 
@@ -228,11 +268,11 @@
 
     .tz-note {
         padding-bottom: 0;
+        white-space: normal;
     }
 
     .clear-wrap .btn-outline {
         width: 100%;
-        justify-content: center;
     }
 
     .section-row {
@@ -242,6 +282,6 @@
     }
 
     .admin-table {
-        min-width: 660px;
+        min-width: 700px;
     }
 }

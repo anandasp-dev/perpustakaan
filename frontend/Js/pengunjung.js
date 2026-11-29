@@ -147,7 +147,10 @@ if (window.lucide) lucide.createIcons();
         "<td><b>" + esc(v.name) + "</b></td>" +
         "<td>" + (dVisit ? tglPendek(dVisit) : esc(v.visit_date || "-")) + "</td>" +
         (tujuanTeks ? "<td>" + esc(tujuanTeks) + "</td>" : '<td class="dash">&mdash;</td>') +
-        '<td><button type="button" class="icon-act icon-edit" aria-label="Ubah"><i data-lucide="pencil"></i></button></td>' +
+        '<td><div class="row-actions">' +
+          '<button type="button" class="icon-act icon-edit" aria-label="Ubah"><i data-lucide="pencil"></i></button>' +
+          '<button type="button" class="icon-act icon-delete" aria-label="Hapus"><i data-lucide="trash-2"></i></button>' +
+        '</div></td>' +
       "</tr>"
     );
   }
@@ -499,58 +502,79 @@ if (window.lucide) lucide.createIcons();
     evDropdown.style.display = "none";
   }
 
+// ---------------- modal hapus pengunjung ----------------
+  const deleteModal = document.getElementById("deleteVisitorModal");
+  const deleteForm = document.getElementById("deleteVisitorForm");
+  let idDihapus = null;
+
   badan.addEventListener("click", async function (e) {
-    const tombol = e.target.closest(".icon-edit");
-    if (!tombol) return;
+    const btnEdit = e.target.closest(".icon-edit");
+    const btnDel = e.target.closest(".icon-delete");
 
-    const tr = tombol.closest("tr");
-    const v = daftar.find(function (item) { return item.id === Number(tr.dataset.id); });
-    if (!v) return;
+    if (btnEdit) {
+      const tr = btnEdit.closest("tr");
+      const v = daftar.find(function (item) { return item.id === Number(tr.dataset.id); });
+      if (!v) return;
 
-    idDiubah = v.id;
-    pickerUbah.setErr("");
-    document.getElementById("evId").value = v.code;
-    document.getElementById("editVisitorSub").textContent = v.code + " \u2022 " + v.name;
-    evAnggota.value = v.name + (v.npm ? " (" + v.npm + ")" : (v.member_code ? " (" + v.member_code + ")" : ""));
-    evAnggotaCode.value = v.member_code || "";
-    document.getElementById("evTanggal").value = v.visit_date ? String(v.visit_date).slice(0, 10) : "";
-    pilihOpsiTujuan(evTujuan, v.purpose);
+      idDiubah = v.id;
+      pickerUbah.setErr("");
+      document.getElementById("evId").value = v.code;
+      document.getElementById("editVisitorSub").textContent = v.code + " \u2022 " + v.name;
+      evAnggota.value = v.name + (v.npm ? " (" + v.npm + ")" : (v.member_code ? " (" + v.member_code + ")" : ""));
+      evAnggotaCode.value = v.member_code || "";
+      document.getElementById("evTanggal").value = v.visit_date ? String(v.visit_date).slice(0, 10) : "";
+      pilihOpsiTujuan(evTujuan, v.purpose);
 
-    editModal.classList.add("show");
-    if (semuaAnggotaDb.length === 0) await muatDaftarAnggota();
+      editModal.classList.add("show");
+      if (semuaAnggotaDb.length === 0) await muatDaftarAnggota();
+    }
+
+    if (btnDel) {
+      const tr = btnDel.closest("tr");
+      const v = daftar.find(function (item) { return item.id === Number(tr.dataset.id); });
+      if (!v) return;
+
+      idDihapus = v.id;
+      document.getElementById("dvId").value = v.id;
+      document.getElementById("dvTitle").textContent = "Hapus pengunjung?";
+      document.getElementById("dvSub").textContent = v.code + " \u2022 " + v.name;
+      document.getElementById("dvQuestion").textContent = "Hapus data kunjungan ini?";
+      document.getElementById("dvText").textContent = "Tindakan ini menghapus catatan kunjungan secara permanen dan tidak dapat dibatalkan.";
+      document.getElementById("dvNama").textContent = v.name;
+      document.getElementById("dvMeta").textContent = (v.member_ref ? v.member_ref + " \u2022 " : "") + (v.visit_date || "-");
+      
+      deleteModal.classList.add("show");
+      if (window.lucide) lucide.createIcons();
+    }
   });
 
-  editForm.addEventListener("submit", async function (e) {
-    e.preventDefault();
-    const visitDate = document.getElementById("evTanggal").value;
-    if (!visitDate) {
-      toast("Tanggal kunjungan wajib diisi.", true);
-      return;
-    }
+  if (deleteForm) {
+    deleteForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (!idDihapus) return;
 
-    const tombol = editForm.querySelector('button[type="submit"]');
-    tombol.disabled = true;
-    try {
-      const anggotaValid = await pickerUbah.validate();
-      if (!anggotaValid) {
-        evAnggota.focus();
-        toast(evError.textContent, true);
-        return;
+      const tombolSubmit = document.getElementById("dvSubmit");
+      tombolSubmit.disabled = true;
+      try {
+        await panggil("/api/admin/visitors/" + idDihapus + "/delete", { method: "POST" });
+        deleteModal.classList.remove("show");
+        toast("Catatan kunjungan berhasil dihapus.");
+        await muat();
+      } catch (galat) {
+        toast(galat.message, true);
+      } finally {
+        tombolSubmit.disabled = false;
+        idDihapus = null;
       }
+    });
+  }
 
-      await panggil("/api/admin/visitors/" + idDiubah, kirimJson({
-        member: anggotaValid.npm || anggotaValid.code,
-        visit_date: visitDate,
-        purpose: evTujuan.value
-      }));
-      tutupUbah();
-      toast("Data pengunjung berhasil diperbarui.");
-      await muat();
-    } catch (galat) {
-      toast(galat.message, true);
-    } finally {
-      tombol.disabled = false;
-    }
+  // Tombol tutup modal (Batal / X / Overlay)
+  deleteModal.querySelectorAll("[data-close]").forEach(function (el) {
+    el.addEventListener("click", function () { deleteModal.classList.remove("show"); });
+  });
+  deleteModal.addEventListener("click", function (e) {
+    if (e.target === deleteModal) deleteModal.classList.remove("show");
   });
 
   // ---------------- penutup modal & dropdown ----------------
@@ -567,6 +591,11 @@ if (window.lucide) lucide.createIcons();
   editModal.addEventListener("click", function (e) {
     if (e.target === editModal) tutupUbah();
   });
+
+  deleteModal.querySelectorAll("[data-close-delete-visitor]").forEach(function (el) {
+    el.addEventListener("click", function () { deleteModal.classList.remove("show"); });
+  });
+  deleteModal.addEventListener("click", function (e) { if (e.target === deleteModal) deleteModal.classList.remove("show"); });
 
   if (window._pengunjungClickKey) {
     document.removeEventListener("click", window._pengunjungClickKey);
@@ -588,6 +617,7 @@ if (window.lucide) lucide.createIcons();
     if (e.key === "Escape") {
       tutupTambah();
       tutupUbah();
+      if (deleteModal) deleteModal.classList.remove("show");
     }
   };
   document.addEventListener("keydown", window._pengunjungEscKey);

@@ -1,52 +1,71 @@
-/*pengaturan*/
+/* =========================================================
+   HALAMAN PENGATURAN & MANAJEMEN PEMINJAMAN ADMIN
+   ========================================================= */
 .settings-card {
-    padding: 28px 32px;
+    padding: 30px 32px;
+    border-radius: 16px;
 }
 
 .settings-head {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-bottom: 8px;
+    gap: 14px;
+    margin-bottom: 10px;
 }
 
 .settings-head h1 {
     font-size: 22px;
+    font-weight: 700;
+    color: var(--text-main);
+    letter-spacing: -0.02em;
 }
 
 .settings-head p {
-    font-size: 11px;
+    font-size: 13px;
     color: var(--muted);
     margin-top: 4px;
 }
 
 .btn-soft {
+    min-height: 38px;
     background: var(--blue-soft);
     color: var(--blue);
-    border: 0;
+    border: 1px solid #d5e3fb;
     border-radius: 10px;
-    padding: 9px 16px;
-    font-size: 11px;
-    font-weight: bold;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 600;
     font-family: inherit;
     cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .btn-soft:hover {
-    background: #bfdbfe;
+    background: #dbe7fd;
+    border-color: #bfdbfe;
 }
 
 .s-section {
-    margin-top: 22px;
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid #f1f5f9;
+}
+
+.s-section:first-of-type {
+    border-top: 0;
+    padding-top: 0;
 }
 
 .s-section h2 {
-    font-size: 17px;
-    margin-bottom: 12px;
+    font-size: 16.5px;
+    font-weight: 700;
+    color: var(--text-main);
+    margin-bottom: 14px;
 }
 
 .s-hint {
-    font-size: 10px;
+    font-size: 12px;
     color: var(--muted);
     margin-bottom: 12px;
 }
@@ -64,37 +83,40 @@
 .s-item {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
 }
 
 .s-label {
-    font-size: 12px;
-    font-weight: bold;
-    color: #0f172a;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-main);
 }
 
 .s-bold {
-    font-size: 12px;
-    font-weight: bold;
-    color: #0f172a;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-main);
 }
 
 .s-value {
-    font-size: 13px;
-    font-weight: normal;
-    color: #475569;
+    font-size: 13.5px;
+    font-weight: 400;
+    color: var(--text-body);
 }
 
 .status-box,
 .value-box {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    border: 1px solid #cbd5e1;
+    gap: 9px;
+    min-height: 40px;
+    border: 1px solid var(--line-strong);
     border-radius: 10px;
     padding: 9px 14px;
-    font-size: 12px;
-    background: white;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-main);
+    background: #f8fafc;
 }
 
 .s-item .status-box,
@@ -107,10 +129,13 @@
     height: 10px;
     border-radius: 50%;
     background: #22c55e;
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
 }
 
 .m-title {
-    font-size: 15px;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--text-main);
     margin-bottom: 12px;
 }
 
@@ -126,22 +151,25 @@
 }
 
 .m-optional {
-    font-size: 11px;
+    font-size: 12px;
+    font-weight: 500;
     color: var(--blue);
 }
 
 .check {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 11px;
+    font-size: 13px;
+    color: var(--text-body);
     cursor: pointer;
 }
 
 .check input {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     padding: 0;
+    accent-color: var(--blue);
     cursor: pointer;
 }
 
@@ -152,13 +180,14 @@
 }
 
 .photo {
-    width: 72px;
-    height: 72px;
+    width: 76px;
+    height: 76px;
     border-radius: 50%;
     background: var(--blue-soft);
-    color: var(--blue);
-    font-size: 22px;
-    font-weight: bold;
+    color: var(--navy-800);
+    border: 2px solid #d5e3fb;
+    font-size: 24px;
+    font-weight: 700;
     display: grid;
     place-items: center;
     overflow: hidden;
@@ -171,13 +200,13 @@
     object-fit: cover;
 }
 
-/*peminjaman*/
-
+/* ---------------- HALAMAN PEMINJAMAN ADMIN ---------------- */
 .section-row {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    margin: 24px 0 14px;
+    gap: 12px;
+    margin: 26px 0 14px;
 }
 
 .section-row .section-title {
@@ -189,18 +218,35 @@
 }
 
 .section-row > .muted {
-    font-size: 10px;
+    font-size: 12.5px;
 }
 
-.loan-table th,
+.loan-table th {
+    text-align: left;
+    padding: 13px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    background: #f8fafc;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+}
+
 .loan-table td {
     text-align: left;
-    padding: 14px 10px;
+    padding: 14px 12px;
+    font-size: 13px;
+    color: var(--text-body);
+    border-top: 1px solid #f1f5f9;
+    vertical-align: middle;
+    font-variant-numeric: tabular-nums;
 }
 
 .loan-table th:first-child,
 .loan-table td:first-child {
-    padding-left: 16px;
+    padding-left: 18px;
 }
 
 .dash {
@@ -227,32 +273,55 @@
     color: #5b21b6;
 }
 
-.status-cancelled, .status-expired {
+.status-cancelled,
+.status-expired {
     background: #f1f5f9;
     color: #64748b;
 }
 
 .icon-edit {
     color: var(--blue);
-    background: #eaf1ff;
+    background: #eff6ff;
 }
 
-.icon-edit:hover {
+.icon-edit:hover:not(:disabled) {
     background: var(--blue-soft);
 }
 
-.row-actions { display: flex; gap: 8px; }
-.icon-confirm { color: #15803d; background: #dcfce7; }
-.icon-confirm:hover { background: #bbf7d0; }
-.icon-return { color: #1e3a8a; background: #dbeafe; }
-.icon-return:hover { background: #bfdbfe; }
-.icon-act:disabled { opacity: .5; cursor: not-allowed; }
+.row-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.icon-confirm {
+    color: #15803d;
+    background: #dcfce7;
+}
+
+.icon-confirm:hover:not(:disabled) {
+    background: #bbf7d0;
+}
+
+.icon-return {
+    color: #1e3a8a;
+    background: #dbeafe;
+}
+
+.icon-return:hover:not(:disabled) {
+    background: #bfdbfe;
+}
+
+.icon-act:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
 
 #loanModal .field input,
 #loanModal .field select,
 #editLoanModal .field input,
 #editLoanModal .field select {
-    padding: 13px 14px;
+    padding: 10px 14px;
 }
 
 /* =========================================================
@@ -260,7 +329,7 @@
    ========================================================= */
 @media (max-width: 640px) {
     .settings-card {
-        padding: 18px 16px;
+        padding: 20px 18px;
     }
 
     .settings-head {
@@ -291,6 +360,6 @@
     }
 
     .loan-table {
-        min-width: 720px;
+        min-width: 760px;
     }
 }

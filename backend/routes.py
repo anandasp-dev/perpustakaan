@@ -1,16 +1,16 @@
-from controllers import auth_controller, book_controller, loan_controller, admin_controller, profile_controller,notification_controller
+from controllers import auth_controller, book_controller, loan_controller, admin_controller, profile_controller, notification_controller
 from core.router import Router
 
 router = Router()
 
 # Auth
-router.add("POST", "/api/auth/register", auth_controller.register)
+router.add("POST", "/api/auth/register", auth_controller.register, rate_limit=(5, 900, "auth_register"))
 router.add("POST", "/api/auth/login", auth_controller.login)
 router.add("POST", "/api/auth/logout", auth_controller.logout, login=True)
 router.add("GET", "/api/auth/me", auth_controller.me, login=True)
-router.add("POST", "/api/auth/forgot", auth_controller.forgot)
-router.add("POST", "/api/auth/reset/check", auth_controller.reset_check)
-router.add("POST", "/api/auth/reset", auth_controller.reset)
+router.add("POST", "/api/auth/forgot", auth_controller.forgot, rate_limit=(5, 900, "auth_forgot"))
+router.add("POST", "/api/auth/reset/check", auth_controller.reset_check, rate_limit=(10, 900, "auth_reset_check"))
+router.add("POST", "/api/auth/reset", auth_controller.reset, rate_limit=(5, 900, "auth_reset"))
 router.add("GET", "/api/books", book_controller.list_books, login=True)
 router.add("GET", "/api/books/{id}", book_controller.get_book, login=True)
 router.add("GET", "/api/loans", loan_controller.list_loans, login=True)
@@ -28,7 +28,7 @@ router.add("GET", "/api/admin/books", admin_controller.books, roles=("admin",))
 router.add("POST", "/api/admin/books", admin_controller.create_book, roles=("admin",))
 router.add("POST", "/api/admin/books/{id}", admin_controller.update_book, roles=("admin",))
 router.add("POST", "/api/admin/books/{id}/delete", admin_controller.delete_book, roles=("admin",))
-router.add("POST", "/api/admin/books/{id}/cover", admin_controller.set_book_cover, roles=("admin",))
+router.add("POST", "/api/admin/books/{id}/cover", admin_controller.set_book_cover, roles=("admin",), rate_limit=(15, 60, "admin_book_cover"))
 router.add("GET", "/api/admin/members", admin_controller.members, roles=("admin",))
 router.add("POST", "/api/admin/members", admin_controller.create_member, roles=("admin",))
 router.add("POST", "/api/admin/members/{id}", admin_controller.update_member, roles=("admin",))
@@ -38,7 +38,7 @@ router.add("POST", "/api/admin/visitors", admin_controller.create_visitor, roles
 router.add("POST", "/api/admin/visitors/{id}", admin_controller.update_visitor, roles=("admin",))
 router.add("GET", "/api/profile", profile_controller.get_profile, login=True)
 router.add("POST", "/api/profile", profile_controller.update_profile, login=True)
-router.add("POST", "/api/profile/password", profile_controller.change_password, login=True)
+router.add("POST", "/api/profile/password", profile_controller.change_password, login=True, rate_limit=(5, 900, "profile_password"))
 router.add("GET", "/api/admin/reports", admin_controller.reports, roles=("admin",))
 router.add("GET", "/api/admin/admins", admin_controller.admins, roles=("admin",))
 router.add("POST", "/api/admin/admins", admin_controller.create_admin, roles=("admin",))
@@ -46,5 +46,6 @@ router.add("POST", "/api/admin/admins/{id}", admin_controller.update_admin, role
 router.add("POST", "/api/admin/admins/{id}/delete", admin_controller.delete_admin, roles=("admin",))
 router.add("GET", "/api/notifications", notification_controller.list_notifications, login=True)
 router.add("POST", "/api/notifications/read", notification_controller.mark_read, login=True)
-router.add("GET", "/api/admin/notifications", admin_controller.notifications, roles=("admin",))
 router.add("POST", "/api/admin/notifications/read", admin_controller.mark_notifications_read, roles=("admin",))
+router.add("POST", "/api/admin/visitors/{id}/delete", admin_controller.delete_visitor, roles=("admin",))
+router.add("POST", "/api/admin/loans/{id}/delete", admin_controller.delete_loan, roles=("admin",))

@@ -1,6 +1,8 @@
 import json
 from datetime import date, datetime
 
+from config import PRODUCTION
+
 
 def _serialize(obj):
     """Ubah datetime/date jadi string supaya bisa masuk JSON."""
@@ -16,7 +18,7 @@ class Response:
         self.headers = {}
         self.cookies = []  # daftar string Set-Cookie
 
-    def set_cookie(self, name, value, max_age=None, secure=False):
+    def set_cookie(self, name, value, max_age=None, secure=PRODUCTION):
         cookie = f"{name}={value}; Path=/; HttpOnly; SameSite=Lax"
         if max_age is not None:
             cookie += f"; Max-Age={max_age}"
@@ -24,8 +26,11 @@ class Response:
             cookie += "; Secure"
         self.cookies.append(cookie)
 
-    def clear_cookie(self, name):
-        self.cookies.append(f"{name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
+    def clear_cookie(self, name, secure=PRODUCTION):
+        cookie = f"{name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+        if secure:
+            cookie += "; Secure"
+        self.cookies.append(cookie)
 
     def send(self, handler):
         body = b""
@@ -35,6 +40,14 @@ class Response:
         if self.data is not None:
             handler.send_header("Content-Type", "application/json; charset=utf-8")
         handler.send_header("Content-Length", str(len(body)))
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("X-Content-Type-Options", "nosniff")
+        handler.send_header("X-Frame-Options", "DENY")
+        handler.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        handler.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        handler.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        if PRODUCTION:
+            handler.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         for key, value in self.headers.items():
             handler.send_header(key, value)
         for cookie in self.cookies:
