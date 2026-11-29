@@ -17,9 +17,19 @@
   let daftarNotif = [];
 
   function esc(teks) {
-    return String(teks || "").replace(/[&<>"']/g, function (c) {
+    return String(teks ?? "").replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
+  }
+
+  function sanitizePageSlug(page) {
+    const raw = String(page || "").trim();
+    return /^[a-zA-Z0-9_-]+$/.test(raw) ? raw : "";
+  }
+
+  function sanitizeIconName(icon) {
+    const raw = String(icon || "").trim();
+    return /^[a-z0-9-]+$/i.test(raw) ? raw : "bell";
   }
 
   function getReadSet() {
@@ -102,12 +112,13 @@
     notifList.innerHTML = daftarNotif.map(function (item) {
       const unread = Boolean(item.unread);
       const tone = ["blue", "gray", "red"].indexOf(item.tone) !== -1 ? item.tone : "blue";
+      const safeIcon = sanitizeIconName(item.icon);
 
       return '<div role="button" tabindex="0"' +
         ' class="notif-item' + (unread ? " unread" : "") + '"' +
         ' data-key="' + esc(item.key) + '"' +
         ' style="cursor:pointer;">' +
-          '<span class="notif-icon ' + tone + '"><i data-lucide="' + esc(item.icon || "bell") + '"></i></span>' +
+          '<span class="notif-icon ' + tone + '"><i data-lucide="' + esc(safeIcon) + '"></i></span>' +
           '<div class="notif-text">' +
             "<b>" + esc(item.title) + "</b>" +
             "<small>" + esc(item.detail) + "</small>" +
@@ -192,8 +203,9 @@
       listBox.innerHTML = daftarNotif.map(function (item) {
         const unread = Boolean(item.unread);
         const isSelected = selectedKey && item.key === selectedKey;
-        const hrefAttr = item.page ? "admin?page=" + esc(item.page) : "#";
-        const pageAttr = item.page ? ' data-page="' + esc(item.page) + '"' : "";
+        const safePage = sanitizePageSlug(item.page);
+        const hrefAttr = safePage ? "admin?page=" + encodeURIComponent(safePage) : "#";
+        const pageAttr = safePage ? ' data-page="' + esc(safePage) + '"' : "";
         const highlightStyle = isSelected
           ? "background:#f2f6ff;border-radius:8px;padding:10px 12px;margin:2px 0;"
           : "";

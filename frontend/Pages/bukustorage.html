@@ -46,7 +46,7 @@
 
         <div class="search">
             <i data-lucide="search"></i>
-            <input type="text" id="searchBook" name="q" placeholder="Cari judul, penulis, atau ID buku">
+            <input type="text" id="searchBook" name="q" autocomplete="off" placeholder="Cari judul, penulis, ISBN, atau ID buku">
         </div>
 
         <select class="select" id="categoryFilter" name="category" onchange="this.form.submit()">
@@ -167,6 +167,13 @@
                         <input type="text" id="bPenulis" name="penulis" placeholder="Nama lengkap penulis" required>
                     </div>
                 </div>
+
+                <div class="field-row">
+                    <div class="field">
+                        <label for="bIsbn">ISBN <span class="muted">(opsional)</span></label>
+                        <input type="text" id="bIsbn" name="isbn" maxlength="20" placeholder="Contoh: 978-602-03-3295-6">
+                    </div>
+                </div>
             </div>
 
             <div class="modal-foot">
@@ -239,6 +246,13 @@
                     <div class="field">
                         <label for="ePenulis">Penulis</label>
                         <input type="text" id="ePenulis" name="penulis" required>
+                    </div>
+                </div>
+
+                <div class="field-row">
+                    <div class="field">
+                        <label for="eIsbn">ISBN <span class="muted">(opsional)</span></label>
+                        <input type="text" id="eIsbn" name="isbn" maxlength="20" placeholder="Contoh: 978-602-03-3295-6">
                     </div>
                 </div>
 

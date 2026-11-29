@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import re
 import time
 import mysql.connector
 from mysql.connector import Error
@@ -69,7 +70,7 @@ def cursor():
                     conn.close()
                 except Exception:
                     pass
-            
+
             if attempt < max_attempts - 1:
                 time.sleep(1)
                 continue
@@ -96,7 +97,8 @@ def cursor():
 
 def _split_statements(script: str) -> list:
     """Pecah isi schema.sql menjadi perintah-perintah terpisah."""
-    lines = [ln for ln in script.splitlines() if not ln.strip().startswith("--")]
+    no_block_comments = re.sub(r"/\*.*?\*/", "", script, flags=re.DOTALL)
+    lines = [ln for ln in no_block_comments.splitlines() if not ln.strip().startswith("--")]
     return [s.strip() for s in "\n".join(lines).split(";") if s.strip()]
 
 
@@ -119,7 +121,8 @@ def init_db() -> None:
     finally:
         conn.close()
 
-    script = SCHEMA_PATH.read_text(encoding="utf-8")
+    with open(SCHEMA_PATH, encoding="utf-8") as f:
+        script = f.read()
     with cursor() as cur:
         for statement in _split_statements(script):
             cur.execute(statement)

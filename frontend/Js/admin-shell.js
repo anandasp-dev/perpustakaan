@@ -407,3 +407,664 @@
   }
   loadPage(first);
 })();
+
+/* =========================================================
+   RESPONSIVE TABLE ACCORDION (OTOMATIS SEMUA HALAMAN ADMIN)
+   ========================================================= */
+(function () {
+  "use strict";
+
+  const CHEVRON_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<polyline points="6 9 12 15 18 9"></polyline></svg>';
+
+  function bersihkanTeks(el) {
+    return String(el ? el.textContent : "").replace(/\s+/g, " ").trim();
+  }
+
+  function tentukanKolomUtama(headers, cells) {
+    for (let i = 0; i < cells.length; i++) {
+      if (cells[i].querySelector(".book-title, .admin-name")) return i;
+    }
+    if (
+      cells.length >= 3 &&
+      /^(kode|id|no|#)/i.test(headers[0] || "") &&
+      !/^aksi$/i.test(headers[1] || "")
+    ) {
+      return 1;
+    }
+    return 0;
+  }
+
+  function prosesTabel(table) {
+    if (!table || table.dataset.noAccordion === "1") return;
+
+    const theadCells = Array.from(table.querySelectorAll("thead th"));
+    if (!theadCells.length) return;
+
+    const headers = theadCells.map(function (th, idx) {
+      const label = bersihkanTeks(th);
+      return label || (idx === theadCells.length - 1 ? "Aksi" : "Kolom " + (idx + 1));
+    });
+
+    const rows = Array.from(table.querySelectorAll("tbody tr"));
+    rows.forEach(function (tr) {
+      if (tr.dataset.accInit === "1") return;
+
+      const cells = Array.from(tr.children).filter(function (el) {
+        return el.tagName === "TD";
+      });
+      if (!cells.length) return;
+
+      tr.dataset.accInit = "1";
+
+      if (cells.length === 1 && cells[0].hasAttribute("colspan")) {
+        tr.classList.add("is-empty-row");
+        return;
+      }
+
+      const idxUtama = tentukanKolomUtama(headers, cells);
+
+      cells.forEach(function (td, i) {
+        if (!td.getAttribute("data-label")) {
+          td.setAttribute("data-label", headers[i] || "");
+        }
+        if (i === idxUtama) {
+          td.classList.add("is-primary");
+        }
+        if (!td.querySelector(":scope > .acc-val")) {
+          const wrap = document.createElement("div");
+          wrap.className = "acc-val";
+          while (td.firstChild) {
+            wrap.appendChild(td.firstChild);
+          }
+          td.appendChild(wrap);
+        }
+      });
+
+      if (!tr.querySelector(":scope > .row-accordion-toggle")) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "row-accordion-toggle";
+        btn.setAttribute("aria-expanded", "false");
+        btn.setAttribute("aria-label", "Tampilkan detail baris");
+        btn.innerHTML = CHEVRON_SVG;
+        tr.insertBefore(btn, tr.firstChild);
+      }
+    });
+  }
+
+  function prosesSemuaTabel() {
+    document.querySelectorAll("table").forEach(prosesTabel);
+  }
+
+  function toggleBaris(tr) {
+    if (!tr || tr.classList.contains("is-empty-row")) return;
+    const terbuka = tr.classList.toggle("is-expanded");
+    const btn = tr.querySelector(":scope > .row-accordion-toggle");
+    if (btn) {
+      btn.setAttribute("aria-expanded", terbuka ? "true" : "false");
+      btn.setAttribute("aria-label", terbuka ? "Sembunyikan detail baris" : "Tampilkan detail baris");
+    }
+  }
+
+  document.addEventListener("click", function (e) {
+    const tombolPanah = e.target.closest(".row-accordion-toggle");
+    if (tombolPanah) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleBaris(tombolPanah.closest("tr"));
+      return;
+    }
+
+    if (window.innerWidth > 768) return;
+    const selUtama = e.target.closest("td.is-primary");
+    if (!selUtama) return;
+    if (e.target.closest("button, a, input, select, label")) return;
+
+    toggleBaris(selUtama.closest("tr"));
+  });
+
+  const observer = new MutationObserver(function (mutations) {
+    for (let i = 0; i < mutations.length; i++) {
+      if (mutations[i].addedNodes.length > 0) {
+        prosesSemuaTabel();
+        break;
+      }
+    }
+  });
+
+  function mulai() {
+    prosesSemuaTabel();
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mulai);
+  } else {
+    mulai();
+  }
+})();
+
+/* =========================================================
+   CUSTOM DROPDOWN (TOOLBAR, FILTER & MODAL ADMIN)
+   ========================================================= */
+(function () {
+  "use strict";
+
+  const CHEVRON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<polyline points="6 9 12 15 18 9"></polyline></svg>';
+
+  function tutupSemua(kecuali) {
+    document.querySelectorAll(".c-select.open").forEach(function (el) {
+      if (el !== kecuali) {
+        el.classList.remove("open");
+        const btn = el.querySelector(".c-select-btn");
+        if (btn) btn.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  function posisikanMenu(btn, menu) {
+    const rect = btn.getBoundingClientRect();
+    const ruangBawah = window.innerHeight - rect.bottom - 12;
+    const ruangAtas = rect.top - 12;
+
+    menu.style.left = rect.left + "px";
+    menu.style.width = rect.width + "px";
+
+    if (ruangBawah >= 180 || ruangBawah >= ruangAtas) {
+      menu.style.top = rect.bottom + 6 + "px";
+      menu.style.bottom = "auto";
+      menu.style.maxHeight = Math.min(250, Math.max(120, ruangBawah)) + "px";
+    } else {
+      menu.style.bottom = window.innerHeight - rect.top + 6 + "px";
+      menu.style.top = "auto";
+      menu.style.maxHeight = Math.min(250, Math.max(120, ruangAtas)) + "px";
+    }
+  }
+
+  function sinkronDropdown(select, wrap) {
+    const btn = wrap.querySelector(".c-select-btn");
+    const btnText = wrap.querySelector(".c-select-label");
+    const menu = wrap.querySelector(".c-select-menu");
+    const terpilih = select.options[select.selectedIndex];
+
+    btn.disabled = !!select.disabled;
+    btnText.textContent = terpilih ? terpilih.textContent : "";
+    btnText.classList.toggle("is-placeholder", !terpilih || terpilih.value === "");
+
+    menu.innerHTML = "";
+    Array.from(select.options).forEach(function (opt, idx) {
+      if (opt.hidden) return;
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "c-select-opt" + (idx === select.selectedIndex ? " is-selected" : "");
+      item.textContent = opt.textContent;
+      item.disabled = !!opt.disabled;
+      item.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (opt.disabled) return;
+        if (select.selectedIndex !== idx) {
+          select.selectedIndex = idx;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        sinkronDropdown(select, wrap);
+        tutupSemua();
+      });
+      menu.appendChild(item);
+    });
+  }
+
+  function kaitkanPropertiSelect(select, wrap) {
+    const proto = HTMLSelectElement.prototype;
+    ["value", "selectedIndex", "disabled"].forEach(function (prop) {
+      const desc = Object.getOwnPropertyDescriptor(proto, prop);
+      if (!desc || !desc.get || !desc.set) return;
+      Object.defineProperty(select, prop, {
+        configurable: true,
+        get: function () { return desc.get.call(this); },
+        set: function (val) {
+          desc.set.call(this, val);
+          sinkronDropdown(select, wrap);
+        }
+      });
+    });
+  }
+
+  function tingkatkanSelect(select) {
+    if (!select || select.dataset.cSelectInit === "1" || select.multiple) return;
+    select.dataset.cSelectInit = "1";
+
+    const wrap = document.createElement("div");
+    wrap.className = "c-select";
+
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(select);
+    select.classList.add("c-select-native");
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "c-select-btn";
+    btn.setAttribute("aria-haspopup", "listbox");
+    btn.setAttribute("aria-expanded", "false");
+    btn.innerHTML = '<span class="c-select-label"></span>' + CHEVRON;
+
+    const menu = document.createElement("div");
+    menu.className = "c-select-menu";
+    menu.setAttribute("role", "listbox");
+
+    wrap.appendChild(btn);
+    wrap.appendChild(menu);
+
+    kaitkanPropertiSelect(select, wrap);
+
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (btn.disabled) return;
+      const akanBuka = !wrap.classList.contains("open");
+      tutupSemua(wrap);
+      if (akanBuka) {
+        sinkronDropdown(select, wrap);
+        posisikanMenu(btn, menu);
+        wrap.classList.add("open");
+        btn.setAttribute("aria-expanded", "true");
+        const aktif = menu.querySelector(".is-selected");
+        if (aktif) aktif.scrollIntoView({ block: "nearest" });
+      } else {
+        wrap.classList.remove("open");
+        btn.setAttribute("aria-expanded", "false");
+      }
+    });
+
+    select.addEventListener("change", function () {
+      sinkronDropdown(select, wrap);
+    });
+
+    if (select.form) {
+      select.form.addEventListener("reset", function () {
+        setTimeout(function () { sinkronDropdown(select, wrap); }, 0);
+      });
+    }
+
+    const optObserver = new MutationObserver(function () {
+      sinkronDropdown(select, wrap);
+    });
+    optObserver.observe(select, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "selected"]
+    });
+
+    sinkronDropdown(select, wrap);
+  }
+
+  function prosesSemuaSelect() {
+    document.querySelectorAll("select").forEach(tingkatkanSelect);
+  }
+
+  document.addEventListener("click", function () { tutupSemua(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") tutupSemua();
+  });
+  window.addEventListener("resize", function () { tutupSemua(); });
+  window.addEventListener("scroll", function (e) {
+    if (e.target && e.target.closest && e.target.closest(".c-select-menu")) return;
+    tutupSemua();
+  }, true);
+
+  const observer = new MutationObserver(function (mutations) {
+    for (let i = 0; i < mutations.length; i++) {
+      if (mutations[i].addedNodes.length > 0) {
+        prosesSemuaSelect();
+        break;
+      }
+    }
+  });
+
+  function mulai() {
+    prosesSemuaSelect();
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mulai);
+  } else {
+    mulai();
+  }
+})();
+
+/* =========================================================
+   CUSTOM DATE PICKER (OTOMATIS SEMUA HALAMAN ADMIN)
+   ========================================================= */
+(function () {
+  "use strict";
+
+  const BULAN = [
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+  ];
+  const BULAN_PENDEK = [
+    "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+    "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+  ];
+  const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
+  const CAL_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>' +
+    '<line x1="16" y1="2" x2="16" y2="6"></line>' +
+    '<line x1="8" y1="2" x2="8" y2="6"></line>' +
+    '<line x1="3" y1="10" x2="21" y2="10"></line></svg>';
+
+  const PREV_ICON =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<polyline points="15 18 9 12 15 6"></polyline></svg>';
+
+  const NEXT_ICON =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<polyline points="9 18 15 12 9 6"></polyline></svg>';
+
+  const valDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+
+  function getNativeVal(input) {
+    return valDesc && valDesc.get ? valDesc.get.call(input) : input.value;
+  }
+
+  function setNativeVal(input, v) {
+    if (valDesc && valDesc.set) valDesc.set.call(input, v);
+    else input.value = v;
+  }
+
+  function parseISO(str) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || ""));
+    if (!m) return null;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+
+  function toISO(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + d;
+  }
+
+  function formatTampil(str) {
+    const d = parseISO(str);
+    if (!d) return "Pilih tanggal";
+    return d.getDate() + " " + BULAN_PENDEK[d.getMonth()] + " " + d.getFullYear();
+  }
+
+  function tutupSemuaDate(kecuali) {
+    document.querySelectorAll(".c-date.open").forEach(function (el) {
+      if (el !== kecuali) {
+        el.classList.remove("open");
+        const btn = el.querySelector(".c-date-btn");
+        if (btn) btn.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  function posisikanKalender(btn, pop) {
+    const rect = btn.getBoundingClientRect();
+    const popW = Math.min(304, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
+    const ruangBawah = window.innerHeight - rect.bottom - 12;
+    const ruangAtas = rect.top - 12;
+
+    pop.style.left = left + "px";
+    if (ruangBawah >= 295 || ruangBawah >= ruangAtas) {
+      pop.style.top = rect.bottom + 6 + "px";
+      pop.style.bottom = "auto";
+    } else {
+      pop.style.bottom = window.innerHeight - rect.top + 6 + "px";
+      pop.style.top = "auto";
+    }
+  }
+
+  function tingkatkanDateInput(input) {
+    if (!input || input.type !== "date" || input.dataset.cDateInit === "1") return;
+    input.dataset.cDateInit = "1";
+
+    const wrap = document.createElement("div");
+    wrap.className = "c-date";
+
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    input.classList.add("c-date-native");
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "c-date-btn";
+    btn.setAttribute("aria-haspopup", "dialog");
+    btn.setAttribute("aria-expanded", "false");
+    btn.innerHTML = '<span class="c-date-label"></span>' + CAL_ICON;
+
+    const pop = document.createElement("div");
+    pop.className = "c-date-pop";
+    pop.setAttribute("role", "dialog");
+
+    wrap.appendChild(btn);
+    wrap.appendChild(pop);
+
+    let viewDate = parseISO(getNativeVal(input)) || new Date();
+    viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1);
+
+    function sinkronLabel() {
+      const val = getNativeVal(input);
+      const lbl = btn.querySelector(".c-date-label");
+      btn.disabled = !!input.disabled;
+      lbl.textContent = formatTampil(val);
+      lbl.classList.toggle("is-placeholder", !parseISO(val));
+    }
+
+    function pilihTanggal(isoStr) {
+      setNativeVal(input, isoStr);
+      sinkronLabel();
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      tutupSemuaDate();
+    }
+
+    function renderKalender() {
+      const terpilihISO = getNativeVal(input);
+      const hariIniISO = toISO(new Date());
+      const minISO = input.min || "";
+      const maxISO = input.max || "";
+
+      const tahun = viewDate.getFullYear();
+      const bulan = viewDate.getMonth();
+      const hariPertama = new Date(tahun, bulan, 1).getDay();
+      const jumlahHari = new Date(tahun, bulan + 1, 0).getDate();
+      const jumlahHariLalu = new Date(tahun, bulan, 0).getDate();
+
+      pop.innerHTML = "";
+
+      const head = document.createElement("div");
+      head.className = "c-date-head";
+
+      const title = document.createElement("div");
+      title.className = "c-date-month";
+      title.textContent = BULAN[bulan] + " " + tahun;
+
+      const nav = document.createElement("div");
+      nav.className = "c-date-nav";
+
+      const prevBtn = document.createElement("button");
+      prevBtn.type = "button";
+      prevBtn.setAttribute("aria-label", "Bulan sebelumnya");
+      prevBtn.innerHTML = PREV_ICON;
+      prevBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        viewDate = new Date(tahun, bulan - 1, 1);
+        renderKalender();
+      });
+
+      const nextBtn = document.createElement("button");
+      nextBtn.type = "button";
+      nextBtn.setAttribute("aria-label", "Bulan berikutnya");
+      nextBtn.innerHTML = NEXT_ICON;
+      nextBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        viewDate = new Date(tahun, bulan + 1, 1);
+        renderKalender();
+      });
+
+      nav.appendChild(prevBtn);
+      nav.appendChild(nextBtn);
+      head.appendChild(title);
+      head.appendChild(nav);
+      pop.appendChild(head);
+
+      const wk = document.createElement("div");
+      wk.className = "c-date-weekdays";
+      HARI.forEach(function (h) {
+        const s = document.createElement("span");
+        s.textContent = h;
+        wk.appendChild(s);
+      });
+      pop.appendChild(wk);
+
+      const grid = document.createElement("div");
+      grid.className = "c-date-days";
+
+      const totalSel = Math.ceil((hariPertama + jumlahHari) / 7) * 7;
+      for (let i = 0; i < totalSel; i++) {
+        let dObj;
+        let luar = false;
+        if (i < hariPertama) {
+          dObj = new Date(tahun, bulan - 1, jumlahHariLalu - hariPertama + i + 1);
+          luar = true;
+        } else if (i >= hariPertama + jumlahHari) {
+          dObj = new Date(tahun, bulan + 1, i - (hariPertama + jumlahHari) + 1);
+          luar = true;
+        } else {
+          dObj = new Date(tahun, bulan, i - hariPertama + 1);
+        }
+
+        const iso = toISO(dObj);
+        const dayBtn = document.createElement("button");
+        dayBtn.type = "button";
+        dayBtn.className = "c-date-day";
+        if (luar) dayBtn.classList.add("is-outside");
+        if (iso === hariIniISO) dayBtn.classList.add("is-today");
+        if (iso === terpilihISO) dayBtn.classList.add("is-selected");
+        if ((minISO && iso < minISO) || (maxISO && iso > maxISO)) {
+          dayBtn.disabled = true;
+        }
+        dayBtn.textContent = String(dObj.getDate());
+        dayBtn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          if (!dayBtn.disabled) pilihTanggal(iso);
+        });
+        grid.appendChild(dayBtn);
+      }
+      pop.appendChild(grid);
+
+      const foot = document.createElement("div");
+      foot.className = "c-date-foot";
+
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "is-clear";
+      clearBtn.textContent = "Hapus";
+      clearBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        pilihTanggal("");
+      });
+
+      const todayBtn = document.createElement("button");
+      todayBtn.type = "button";
+      todayBtn.textContent = "Hari ini";
+      todayBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        const now = new Date();
+        viewDate = new Date(now.getFullYear(), now.getMonth(), 1);
+        pilihTanggal(toISO(now));
+      });
+
+      foot.appendChild(clearBtn);
+      foot.appendChild(todayBtn);
+      pop.appendChild(foot);
+    }
+
+    if (valDesc && valDesc.get && valDesc.set) {
+      Object.defineProperty(input, "value", {
+        configurable: true,
+        get: function () { return valDesc.get.call(this); },
+        set: function (v) {
+          valDesc.set.call(this, v);
+          sinkronLabel();
+        }
+      });
+    }
+
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (btn.disabled) return;
+      const akanBuka = !wrap.classList.contains("open");
+      document.querySelectorAll(".c-select.open").forEach(function (el) {
+        el.classList.remove("open");
+      });
+      tutupSemuaDate(wrap);
+      if (akanBuka) {
+        const cur = parseISO(getNativeVal(input)) || new Date();
+        viewDate = new Date(cur.getFullYear(), cur.getMonth(), 1);
+        renderKalender();
+        posisikanKalender(btn, pop);
+        wrap.classList.add("open");
+        btn.setAttribute("aria-expanded", "true");
+      } else {
+        wrap.classList.remove("open");
+        btn.setAttribute("aria-expanded", "false");
+      }
+    });
+
+    pop.addEventListener("click", function (e) { e.stopPropagation(); });
+    input.addEventListener("change", sinkronLabel);
+    input.addEventListener("input", sinkronLabel);
+
+    sinkronLabel();
+  }
+
+  function prosesSemuaDate() {
+    document.querySelectorAll('input[type="date"]').forEach(tingkatkanDateInput);
+  }
+
+  document.addEventListener("click", function () { tutupSemuaDate(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") tutupSemuaDate();
+  });
+  window.addEventListener("resize", function () { tutupSemuaDate(); });
+  window.addEventListener("scroll", function (e) {
+    if (e.target && e.target.closest && e.target.closest(".c-date-pop")) return;
+    tutupSemuaDate();
+  }, true);
+
+  const observer = new MutationObserver(function (mutations) {
+    for (let i = 0; i < mutations.length; i++) {
+      if (mutations[i].addedNodes.length > 0) {
+        prosesSemuaDate();
+        break;
+      }
+    }
+  });
+
+  function mulai() {
+    prosesSemuaDate();
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mulai);
+  } else {
+    mulai();
+  }
+})();

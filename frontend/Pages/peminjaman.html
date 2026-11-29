@@ -46,7 +46,7 @@
 
         <div class="search">
             <i data-lucide="search"></i>
-            <input type="text" name="q" placeholder="Cari peminjam, judul buku, atau ID transaksi">
+            <input type="text" name="q" autocomplete="off" placeholder="Cari peminjam, judul buku, atau ID transaksi">
         </div>
 
         <select class="select" name="status" onchange="this.form.submit()">
@@ -291,6 +291,41 @@
                 </button>
             </div>
 
+        </form>
+    </div>
+</div>
+
+<div class="modal-overlay hidden" id="deleteLoanModal">
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="dlTitle">
+        <form method="POST" action="#" id="deleteLoanForm">
+            <input type="hidden" name="id_transaksi" id="dlId">
+
+            <div class="modal-head">
+                <div class="modal-title">
+                    <h2 id="dlTitle">Hapus peminjaman?</h2>
+                    <p id="dlSub">PN-0000 &bull; Nama</p>
+                </div>
+                <button type="button" class="modal-close" data-close aria-label="Tutup">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <div class="modal-body">
+                <h3 class="m-title" id="dlQuestion">Hapus transaksi ini?</h3>
+                <p class="delete-text" id="dlText">Tindakan ini menghapus catatan peminjaman secara permanen dan tidak dapat dibatalkan.</p>
+                <div class="admin-summary">
+                    <b id="dlNama">Peminjam</b>
+                    <small id="dlMeta">Judul buku</small>
+                </div>
+            </div>
+
+            <div class="modal-foot">
+                <button type="button" class="btn-outline" data-close id="dlCancel">Batal</button>
+                <button type="submit" class="btn-danger" id="dlSubmit">
+                    <i data-lucide="trash-2"></i>
+                    <span>Hapus Data</span>
+                </button>
+            </div>
         </form>
     </div>
 </div>
