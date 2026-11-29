@@ -5,7 +5,7 @@ import traceback
 from zoneinfo import ZoneInfo
 
 from config import PRODUCTION, APP_BASE_URL
-from core import session, reset_store
+from core import rate_limit, session, reset_store
 from core.response import Response, error
 from database.db import cursor
 from models.user import User, DuplicateUserError
@@ -28,6 +28,10 @@ BAD_LINK_MESSAGE = "Tautan tidak valid atau sudah kedaluwarsa. Silakan minta tau
 FORGOT_COOLDOWN = 60  # detik
 _last_forgot = {}  # {user_id: waktu permintaan terakhir}
 
+LOGIN_WINDOW = 300          # 5 menit
+LOGIN_MAX_PER_ACCOUNT = 5   # maksimal gagal per kombinasi IP + identifier
+LOGIN_MAX_PER_IP = 15       # maksimal gagal per IP (cegah password spraying)
+
 
 def _now_wib():
     return datetime.now(WIB).replace(tzinfo=None)
@@ -40,6 +44,15 @@ def _today_wib():
 def _text(value):
     """Ambil teks yang sudah dirapikan, selain string dianggap kosong."""
     return value.strip() if isinstance(value, str) else ""
+
+
+def _too_many_requests(retry_after, message=None):
+    resp = error(
+        message or f"Terlalu banyak percobaan. Silakan coba lagi dalam {retry_after} detik.",
+        429,
+    )
+    resp.headers["Retry-After"] = str(retry_after)
+    return resp
 
 
 def _record_daily_login_visit(user):
@@ -115,15 +128,38 @@ def login(request):
     if not identifier or not isinstance(password, str) or not password:
         return error("Isi NPM/email dan password", 400)
 
+    ip = rate_limit.client_ip(request)
+    acct_key = f"{ip}:{identifier.lower()}"
+
+    ok_ip, retry_ip = rate_limit.check("login_ip", ip, LOGIN_MAX_PER_IP, LOGIN_WINDOW)
+    if not ok_ip:
+        return _too_many_requests(
+            retry_ip,
+            f"Terlalu banyak percobaan login gagal. Coba lagi dalam {retry_ip} detik.",
+        )
+
+    ok_acct, retry_acct = rate_limit.check("login_acct", acct_key, LOGIN_MAX_PER_ACCOUNT, LOGIN_WINDOW)
+    if not ok_acct:
+        return _too_many_requests(
+            retry_acct,
+            f"Terlalu banyak percobaan login untuk akun ini. Coba lagi dalam {retry_acct} detik.",
+        )
+
     gagal = error("NPM/email atau password salah", 401)
     if len(password) > MAX_PASSWORD:
+        rate_limit.hit("login_ip", ip, LOGIN_MAX_PER_IP, LOGIN_WINDOW)
+        rate_limit.hit("login_acct", acct_key, LOGIN_MAX_PER_ACCOUNT, LOGIN_WINDOW)
         return gagal
 
     user = User.find_by_identifier(identifier)
     if user is None:
         fake_verify(password)
+        rate_limit.hit("login_ip", ip, LOGIN_MAX_PER_IP, LOGIN_WINDOW)
+        rate_limit.hit("login_acct", acct_key, LOGIN_MAX_PER_ACCOUNT, LOGIN_WINDOW)
         return gagal
     if not verify_password(password, user["password_hash"]):
+        rate_limit.hit("login_ip", ip, LOGIN_MAX_PER_IP, LOGIN_WINDOW)
+        rate_limit.hit("login_acct", acct_key, LOGIN_MAX_PER_ACCOUNT, LOGIN_WINDOW)
         return gagal
 
     with cursor() as cur:
@@ -134,6 +170,7 @@ def login(request):
             if st and st.get("status") not in (None, "active"):
                 return error("Akun Anda sedang dinonaktifkan atau ditangguhkan. Hubungi administrator.", 403)
 
+    rate_limit.reset("login_acct", acct_key)
     _record_daily_login_visit(user)
 
     session.destroy(request.cookies.get(session.COOKIE_NAME))  # buang sesi lama

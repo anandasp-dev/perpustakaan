@@ -373,6 +373,8 @@ def update_member(request):
 
     try:
         row = Member.admin_update(member_id, *profile, status=status)
+        if status and status != "active":
+            session.destroy_user(member_id)
         return Response(200, {"member": _member_row(row)})
     except MemberNotFoundError as exc:
         return error(str(exc), 404)
@@ -408,6 +410,22 @@ def _canonical_category(text):
     return None
 
 
+ISBN_CLEAN_RE = re.compile(r"^(?:\d{9}[\dX]|\d{13})$")
+
+
+def _normalize_isbn(raw):
+    """Periksa format ISBN-10 / ISBN-13 (boleh tanda hubung, boleh kosong)."""
+    text = str(raw or "").strip().upper()
+    if not text:
+        return None, None
+    if len(text) > 20 or not re.fullmatch(r"[0-9X\- ]+", text):
+        return None, "ISBN harus 10 atau 13 digit (boleh menggunakan tanda hubung)"
+    compact = text.replace("-", "").replace(" ", "")
+    if not ISBN_CLEAN_RE.fullmatch(compact):
+        return None, "ISBN harus 10 atau 13 digit angka"
+    return text.replace(" ", ""), None
+
+
 def _book_row(row):
     available = row["stock"]
     return {
@@ -416,6 +434,7 @@ def _book_row(row):
         "title": row["title"],
         "author": row["author"],
         "category": row["category"],
+        "isbn": row.get("isbn") or "",
         "cover": row["cover"],
         "total": available + row["active"],
         "available": available,
@@ -424,10 +443,11 @@ def _book_row(row):
 
 
 def _book_fields(body):
-    """Periksa isian buku. Hasil: ((judul, penulis, kategori, total), None) atau (None, pesan)."""
+    """Periksa isian buku. Hasil: ((judul, penulis, kategori, total, isbn), None) atau (None, pesan)."""
     title = str(body.get("title") or "").strip()
     author = str(body.get("author") or "").strip()
     category = _canonical_category(body.get("category") or "")
+    isbn, isbn_err = _normalize_isbn(body.get("isbn"))
     try:
         total = int(body.get("total"))
     except (TypeError, ValueError):
@@ -439,10 +459,11 @@ def _book_fields(body):
         return None, "Penulis wajib diisi (maksimal 255 karakter)"
     if category is None:
         return None, "Kategori tidak valid"
+    if isbn_err:
+        return None, isbn_err
     if not 0 <= total <= 9999:
         return None, "Stok harus berupa angka 0 sampai 9999"
-    return (title, author, category, total), None
-
+    return (title, author, category, total, isbn), None
 
 def books(request):
     Loan.expire_stale()
@@ -696,17 +717,6 @@ def _relative_time(dt):
     return f"{days} hari lalu"
 
 
-def _ensure_admin_notif_read_table(cur):
-    cur.execute(
-        "CREATE TABLE IF NOT EXISTS admin_notifikasi_dibaca ("
-        "  user_id INT NOT NULL,"
-        "  notif_key VARCHAR(120) NOT NULL,"
-        "  read_at DATETIME NOT NULL,"
-        "  PRIMARY KEY (user_id, notif_key)"
-        ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
-    )
-
-
 def notifications(request):
     """Gabungkan aktivitas terbaru dan cek status baca dari user.notif_seen_at."""
     from database.db import cursor
@@ -757,7 +767,7 @@ def notifications(request):
                 "title": "Menunggu konfirmasi pinjam",
                 "detail": f"Booking \u2022 {r['full_name']} ingin meminjam {r['title']}.",
                 "time": _relative_time(r["borrowed_at"]),
-                "event_dt": r["borrowed_at"],
+                "event_dt": r["borrowed_at"] or datetime.min,
                 "page": "peminjaman",
             })
 
@@ -777,7 +787,7 @@ def notifications(request):
                 "title": "Buku dikembalikan",
                 "detail": f"Pengembalian \u2022 {r['title']} oleh {r['full_name']} kembali ke rak.",
                 "time": _relative_time(r["returned_at"]),
-                "event_dt": r["returned_at"],
+                "event_dt": r["returned_at"] or datetime.min,
                 "page": "peminjaman",
             })
 
@@ -793,25 +803,41 @@ def notifications(request):
                 "title": "Anggota baru terdaftar",
                 "detail": f"Anggota \u2022 {r['full_name']} bergabung di perpustakaan.",
                 "time": _relative_time(r["created_at"]),
-                "event_dt": r["created_at"],
+                "event_dt": r["created_at"] or datetime.min,
                 "page": "anggota",
             })
 
         try:
-            cur.execute(
-                "SELECT k.id, k.created_at, k.purpose, COALESCE(u.full_name, k.visitor_name) AS name "
-                "FROM kunjungan k LEFT JOIN `user` u ON u.id = k.user_id "
-                "ORDER BY k.created_at DESC LIMIT 3"
-            )
+            cur.execute("SHOW COLUMNS FROM kunjungan LIKE 'created_at'")
+            has_created_at = cur.fetchone() is not None
+            if has_created_at:
+                cur.execute(
+                    "SELECT k.id, k.created_at AS dt, k.purpose, COALESCE(u.full_name, k.visitor_name) AS name "
+                    "FROM kunjungan k LEFT JOIN `user` u ON u.id = k.user_id "
+                    "ORDER BY k.created_at DESC, k.id DESC LIMIT 3"
+                )
+            else:
+                cur.execute(
+                    "SELECT k.id, k.visit_date AS dt, k.purpose, COALESCE(u.full_name, k.visitor_name) AS name "
+                    "FROM kunjungan k LEFT JOIN `user` u ON u.id = k.user_id "
+                    "ORDER BY k.visit_date DESC, k.id DESC LIMIT 3"
+                )
             for r in cur.fetchall():
+                dt_val = r["dt"]
+                if isinstance(dt_val, datetime):
+                    event_dt = dt_val
+                elif isinstance(dt_val, date):
+                    event_dt = datetime.combine(dt_val, datetime.min.time())
+                else:
+                    event_dt = datetime.min
                 items.append({
                     "key": f"visit-{r['id']}",
                     "icon": "footprints",
                     "tone": "gray",
                     "title": "Aktivitas kunjungan anggota" if r.get("purpose") == "Login portal anggota" else "Pengunjung check-in",
                     "detail": f"Pengunjung \u2022 {r['name']} ({r.get('purpose') or 'Kunjungan perpustakaan'}).",
-                    "time": _relative_time(r["created_at"]),
-                    "event_dt": r["created_at"],
+                    "time": _relative_time(dt_val),
+                    "event_dt": event_dt,
                     "page": "pengunjung",
                 })
         except Exception:
@@ -827,32 +853,16 @@ def notifications(request):
     unread_count = sum(1 for it in result_items if it["unread"])
     return Response(200, {"notifications": result_items, "unread": unread_count})
 
+
 def mark_notifications_read(request):
-    """Simpan key notifikasi yang sudah dibaca admin ke database."""
+    """Tandai notifikasi sudah dibaca menggunakan kolom user.notif_seen_at."""
     from database.db import cursor
-    body = request.json()
-    raw_keys = body.get("keys") if isinstance(body, dict) else None
-    if not isinstance(raw_keys, list):
-        return error("Daftar notifikasi tidak valid", 400)
-
-    keys = []
-    for k in raw_keys:
-        if isinstance(k, str):
-            clean = k.strip()
-            if clean and len(clean) <= 120:
-                keys.append(clean)
-
-    if not keys:
-        return Response(200, {"message": "Tidak ada notifikasi yang diperbarui"})
 
     now = _now_wib()
-    user_id = request.user["id"]
     with cursor() as cur:
-        _ensure_admin_notif_read_table(cur)
-        cur.executemany(
-            "INSERT IGNORE INTO admin_notifikasi_dibaca (user_id, notif_key, read_at) "
-            "VALUES (%s, %s, %s)",
-            [(user_id, k, now) for k in keys],
+        cur.execute(
+            "UPDATE `user` SET notif_seen_at = %s WHERE id = %s",
+            (now, request.user["id"]),
         )
 
     return Response(200, {"message": "Status notifikasi berhasil disimpan"})
@@ -1033,3 +1043,41 @@ def update_visitor(request):
         )
 
     return Response(200, {"id": visitor_id, "code": f"VS-{visitor_id:04d}", "message": "Data pengunjung diperbarui"})
+
+def delete_visitor(request):
+    from database.db import cursor
+
+    visitor_id = _path_id(request)
+    if visitor_id is None:
+        return error("Data pengunjung tidak ditemukan", 404)
+
+    with cursor() as cur:
+        cur.execute("SELECT id FROM kunjungan WHERE id = %s", (visitor_id,))
+        if not cur.fetchone():
+            return error("Data pengunjung tidak ditemukan", 404)
+
+        cur.execute("DELETE FROM kunjungan WHERE id = %s", (visitor_id,))
+
+    return Response(200, {"message": "Catatan kunjungan berhasil dihapus"})
+
+
+def delete_loan(request):
+    from database.db import cursor
+
+    loan_id = _path_id(request)
+    if loan_id is None:
+        return error("Data peminjaman tidak ditemukan", 404)
+
+    with cursor() as cur:
+        cur.execute("SELECT id, book_id, status FROM peminjaman WHERE id = %s", (loan_id,))
+        loan = cur.fetchone()
+        if not loan:
+            return error("Data peminjaman tidak ditemukan", 404)
+
+        # Kembalikan stok buku jika transaksi pinjaman yang aktif dihapus
+        if loan["status"] in ("borrowed", "overdue", "pending"):
+            cur.execute("UPDATE buku SET stock = stock + 1 WHERE id = %s", (loan["book_id"],))
+
+        cur.execute("DELETE FROM peminjaman WHERE id = %s", (loan_id,))
+
+    return Response(200, {"message": "Catatan peminjaman berhasil dihapus"})

@@ -1,7 +1,7 @@
 import re
 import traceback
 
-from core import session
+from core import rate_limit, session
 from core.request import BadRequestError
 from core.response import error
 from models.user import User
@@ -19,20 +19,22 @@ def _compile(pattern):
 
 
 class Route:
-    def __init__(self, method, pattern, handler, login, roles):
+    def __init__(self, method, pattern, handler, login, roles, rate_limit=None):
         self.method = method
+        self.pattern = pattern
         self.regex = _compile(pattern)
         self.handler = handler
         self.login = login or bool(roles)  # rute berrole otomatis butuh login
         self.roles = roles
+        self.rate_limit = rate_limit
 
 
 class Router:
     def __init__(self):
         self._routes = []
 
-    def add(self, method, pattern, handler, login=False, roles=None):
-        self._routes.append(Route(method.upper(), pattern, handler, login, roles))
+    def add(self, method, pattern, handler, login=False, roles=None, rate_limit=None):
+        self._routes.append(Route(method.upper(), pattern, handler, login, roles, rate_limit))
 
     def dispatch(self, request):
         path = request.path.rstrip("/") or "/"
@@ -69,6 +71,22 @@ class Router:
                 request.user = user
                 if route.roles and user["role"] not in route.roles:
                     return error("Anda tidak punya akses", 403)
+
+            if route.rate_limit:
+                limit = route.rate_limit[0]
+                window = route.rate_limit[1]
+                bucket = route.rate_limit[2] if len(route.rate_limit) > 2 else f"{route.method}:{route.pattern}"
+                user = getattr(request, "user", None)
+                key = f"user:{user['id']}" if user else f"ip:{rate_limit.client_ip(request)}"
+                ok, retry_after = rate_limit.hit(bucket, key, limit, window)
+                if not ok:
+                    resp = error(
+                        f"Terlalu banyak permintaan. Silakan coba lagi dalam {retry_after} detik.",
+                        429,
+                    )
+                    resp.headers["Retry-After"] = str(retry_after)
+                    return resp
+
             return route.handler(request)
         except BadRequestError as e:
             return error(str(e), 400)

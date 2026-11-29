@@ -1,6 +1,25 @@
-__pycache__/
-*.pyc
-.venv/
+# Environment & Rahasia
 .env
+.env.*
 !.env.example
-frontend/assets/covers/
+
+# Dump & File Database Lokal
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+
+# Python Virtual Environment & Cache
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Editor & Sistem Operasi
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

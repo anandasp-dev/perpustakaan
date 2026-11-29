@@ -14,13 +14,14 @@ class BookRuleError(Exception):
 
 # SELECT bersama untuk halaman admin; "active" = eksemplar yang sedang dipinjam atau dibooking
 _ADMIN_SELECT = (
-    "SELECT b.id, b.title, b.author, b.category, b.stock, b.cover, "
+    "SELECT b.id, b.title, b.author, b.category, b.isbn, b.stock, b.cover, "
     "COALESCE(a.active, 0) AS active "
     "FROM buku b "
     "LEFT JOIN (SELECT book_id, COUNT(*) AS active FROM peminjaman "
     "           WHERE status IN ('pending', 'borrowed') GROUP BY book_id) a "
     "ON a.book_id = b.id "
 )
+
 
 class Book:
     @staticmethod
@@ -68,7 +69,7 @@ class Book:
                 (book_id,),
             )
             return cur.fetchone()
-    
+
     @staticmethod
     def find_for_admin(text):
         """Cari buku dari teks petugas: judul persis atau kode BK-007. Hasil: daftar."""
@@ -84,21 +85,26 @@ class Book:
             )
             return cur.fetchall()
 
-
-
     @staticmethod
     def _admin_get(cur, book_id):
         cur.execute(_ADMIN_SELECT + "WHERE b.id = %s", (book_id,))
         return cur.fetchone()
 
     @staticmethod
-    def _ensure_unique(cur, title, author, ignore_id=0):
+    def _ensure_unique(cur, title, author, isbn=None, ignore_id=0):
         cur.execute(
             "SELECT id FROM buku WHERE title = %s AND author = %s AND id <> %s LIMIT 1",
             (title, author, ignore_id),
         )
         if cur.fetchone() is not None:
             raise BookRuleError("Buku dengan judul dan penulis yang sama sudah ada")
+        if isbn:
+            cur.execute(
+                "SELECT id FROM buku WHERE isbn = %s AND id <> %s LIMIT 1",
+                (isbn, ignore_id),
+            )
+            if cur.fetchone() is not None:
+                raise BookRuleError("Nomor ISBN sudah terdaftar pada buku lain")
 
     @staticmethod
     def admin_search(q="", category="all", status="all", page=1, per_page=8):
@@ -109,8 +115,8 @@ class Book:
         q = q.strip()
         if q:
             like = f"%{q}%"
-            parts = ["b.title LIKE %s", "b.author LIKE %s"]
-            params += [like, like]
+            parts = ["b.title LIKE %s", "b.author LIKE %s", "b.isbn LIKE %s"]
+            params += [like, like, like]
             code = q.upper().removeprefix("BK-").lstrip("0")   # "BK-007" -> "7"
             if code.isdigit():
                 parts.append("b.id = %s")
@@ -163,25 +169,25 @@ class Book:
         }
 
     @staticmethod
-    def admin_create(title, author, category, total):
+    def admin_create(title, author, category, total, isbn=None):
         """Tambah buku baru: semua eksemplar langsung tersedia."""
         with cursor() as cur:
-            Book._ensure_unique(cur, title, author)
+            Book._ensure_unique(cur, title, author, isbn=isbn)
             cur.execute(
-                "INSERT INTO buku (title, author, category, stock) VALUES (%s, %s, %s, %s)",
-                (title, author, category, total),
+                "INSERT INTO buku (title, author, category, isbn, stock) VALUES (%s, %s, %s, %s, %s)",
+                (title, author, category, isbn, total),
             )
             return Book._admin_get(cur, cur.lastrowid)
 
     @staticmethod
-    def admin_update(book_id, title, author, category, total):
+    def admin_update(book_id, title, author, category, total, isbn=None):
         """Ubah data buku. `total` = stok total; yang tersedia = total - yang sedang keluar."""
         with cursor() as cur:
             cur.execute("SELECT id FROM buku WHERE id = %s FOR UPDATE", (book_id,))
             if cur.fetchone() is None:
                 raise BookNotFoundError("Buku tidak ditemukan")
 
-            Book._ensure_unique(cur, title, author, book_id)
+            Book._ensure_unique(cur, title, author, isbn=isbn, ignore_id=book_id)
 
             cur.execute(
                 "SELECT COUNT(*) AS active FROM peminjaman "
@@ -196,8 +202,8 @@ class Book:
                 )
 
             cur.execute(
-                "UPDATE buku SET title = %s, author = %s, category = %s, stock = %s WHERE id = %s",
-                (title, author, category, total - active, book_id),
+                "UPDATE buku SET title = %s, author = %s, category = %s, isbn = %s, stock = %s WHERE id = %s",
+                (title, author, category, isbn, total - active, book_id),
             )
             return Book._admin_get(cur, book_id)
 

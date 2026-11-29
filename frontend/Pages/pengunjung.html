@@ -207,3 +207,39 @@
         </form>
     </div>
 </div>
+
+<div class="modal-overlay" id="deleteVisitorModal">
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="dvTitle">
+        <form method="POST" action="#" id="deleteVisitorForm">
+            <input type="hidden" name="id_pengunjung" id="dvId">
+
+            <div class="modal-head">
+                <div class="modal-title">
+                    <h2 id="dvTitle">Hapus pengunjung?</h2>
+                    <p id="dvSub">VS-0000 &bull; Nama</p>
+                </div>
+                <button type="button" class="modal-close" data-close aria-label="Tutup">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <div class="modal-body">
+                <h3 class="m-title" id="dvQuestion">Hapus data kunjungan ini?</h3>
+                <p class="delete-text" id="dvText">Tindakan ini menghapus catatan kunjungan secara permanen dan tidak
+                    dapat dibatalkan.</p>
+                <div class="admin-summary">
+                    <b id="dvNama">Nama</b>
+                    <small id="dvMeta">Tipe &bull; Tanggal</small>
+                </div>
+            </div>
+
+            <div class="modal-foot">
+                <button type="button" class="btn-outline" data-close id="dvCancel">Batal</button>
+                <button type="submit" class="btn-danger" id="dvSubmit">
+                    <i data-lucide="trash-2"></i>
+                    <span>Hapus Data</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
