@@ -219,3 +219,77 @@
     font-size: 21px;
   }
 }
+
+
+/* =========================================================
+   PAGINATION KATALOG BUKU MEMBER
+   ========================================================= */
+
+.books-catalog-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  margin-top: 30px;
+  padding: 16px 0;
+}
+
+.books-page-btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+
+  padding: 10px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+
+  background: var(--surface);
+  color: var(--text-primary);
+
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+
+  cursor: pointer;
+  transition: .2s ease;
+}
+
+.books-page-btn:hover:not(:disabled) {
+  background: var(--blue-600);
+  border-color: var(--blue-600);
+  color: white;
+}
+
+.books-page-btn:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+.books-page-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.books-page-info {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .books-catalog-pagination {
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  .books-page-btn {
+    padding: 10px 11px;
+    font-size: 11px;
+  }
+
+  .books-page-info {
+    font-size: 11px;
+  }
+}

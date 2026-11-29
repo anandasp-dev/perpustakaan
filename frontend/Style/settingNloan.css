@@ -363,3 +363,215 @@
         min-width: 760px;
     }
 }
+
+/* =========================================================
+   MODAL KONFIRMASI PENGAMBILAN PEMINJAMAN
+   ========================================================= */
+
+.confirm-loan-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(4px);
+
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .25s ease, visibility .25s ease;
+}
+
+.confirm-loan-overlay.show {
+    opacity: 1;
+    visibility: visible;
+}
+
+.confirm-loan-modal {
+    position: relative;
+    width: 100%;
+    max-width: 430px;
+    padding: 30px;
+
+    background: #ffffff;
+    border-radius: 20px;
+    box-shadow: 0 20px 60px rgba(15, 23, 42, .2);
+
+    transform: translateY(15px) scale(.97);
+    transition: transform .25s ease;
+}
+
+.confirm-loan-overlay.show .confirm-loan-modal {
+    transform: translateY(0) scale(1);
+}
+
+.confirm-loan-close {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 9px;
+
+    background: #f1f5f9;
+    color: #64748b;
+    cursor: pointer;
+
+    display: grid;
+    place-items: center;
+}
+
+.confirm-loan-close:hover {
+    background: #e2e8f0;
+    color: #1e293b;
+}
+
+.confirm-loan-icon {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 18px;
+
+    display: grid;
+    place-items: center;
+
+    border-radius: 50%;
+    background: #dbeafe;
+    color: #2563eb;
+}
+
+.confirm-loan-icon svg {
+    width: 30px;
+    height: 30px;
+}
+
+.confirm-loan-modal h2 {
+    text-align: center;
+    font-size: 21px;
+    color: #172554;
+    margin-bottom: 8px;
+}
+
+.confirm-loan-subtitle {
+    text-align: center;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.6;
+    margin-bottom: 22px;
+}
+
+.confirm-loan-details {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 6px 15px;
+}
+
+.confirm-loan-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 13px 0;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.confirm-loan-row:last-child {
+    border-bottom: 0;
+}
+
+.confirm-loan-row span {
+    font-size: 11px;
+    color: #64748b;
+}
+
+.confirm-loan-row strong {
+    max-width: 60%;
+    text-align: right;
+    font-size: 11px;
+    color: #1e293b;
+    overflow-wrap: anywhere;
+}
+
+.confirm-loan-info {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 13px;
+    margin-top: 16px;
+
+    background: #eff6ff;
+    border-radius: 10px;
+    color: #1d4ed8;
+}
+
+.confirm-loan-info svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+}
+
+.confirm-loan-info p {
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.confirm-loan-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 22px;
+}
+
+.confirm-loan-actions button {
+    flex: 1;
+    padding: 12px 10px;
+    border: 0;
+    border-radius: 10px;
+
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.confirm-loan-cancel {
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.confirm-loan-cancel:hover {
+    background: #e2e8f0;
+}
+
+.confirm-loan-submit {
+    background: #1d4ed8;
+    color: white;
+}
+
+.confirm-loan-submit:hover {
+    background: #1e40af;
+}
+
+.confirm-loan-submit:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+    .confirm-loan-modal {
+        padding: 24px 18px;
+    }
+
+    .confirm-loan-modal h2 {
+        font-size: 19px;
+    }
+
+    .confirm-loan-row {
+        gap: 8px;
+    }
+}

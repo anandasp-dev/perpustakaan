@@ -35,6 +35,18 @@
   let currentHomeCategory = "All";
   let currentBooksCategory = "All";
   let currentBooksQuery = "";
+  let currentBooksPage = 1;
+
+  const BOOKS_DESKTOP_PAGE_SIZE = 12;
+  const BOOKS_MOBILE_PAGE_SIZE = 6;
+
+  const booksMobileMq = window.matchMedia("(max-width: 720px)");
+
+  function getBooksPageSize() {
+    return booksMobileMq.matches
+      ? BOOKS_MOBILE_PAGE_SIZE
+      : BOOKS_DESKTOP_PAGE_SIZE;
+  }
 
   function loadState() {
     try {
@@ -1037,10 +1049,113 @@
     renderBooksCatalogAndLoans();
   }
 
+
+  function renderBooksCatalogPage(books, emptyMessage) {
+  const grid = document.getElementById("books-catalog-grid");
+  if (!grid) return;
+
+    // Hapus pagination sebelumnya
+    const oldPager = document.getElementById(
+      "books-catalog-pagination"
+    );
+
+    if (oldPager) oldPager.remove();
+
+    if (books.length === 0) {
+      grid.innerHTML =
+        `<p class="section-meta">${emptyMessage}</p>`;
+      return;
+    }
+
+    const pageSize = getBooksPageSize();
+    const totalPages = Math.ceil(books.length / pageSize);
+
+    // Pastikan halaman masih valid
+    currentBooksPage = Math.min(
+      Math.max(currentBooksPage, 1),
+      totalPages
+    );
+
+    const startIndex = (currentBooksPage - 1) * pageSize;
+
+    const pageBooks = books.slice(
+      startIndex,
+      startIndex + pageSize
+    );
+
+    // Render buku pada halaman aktif
+    grid.innerHTML = pageBooks
+      .map(book => createBookCardHTML(book, true))
+      .join("");
+
+    // Tidak perlu pagination jika hanya satu halaman
+    if (totalPages <= 1) return;
+
+    const pager = document.createElement("div");
+
+    pager.id = "books-catalog-pagination";
+    pager.className = "books-catalog-pagination";
+
+    pager.innerHTML = `
+      <button
+        type="button"
+        class="books-page-btn"
+        ${currentBooksPage === 1 ? "disabled" : ""}
+        onclick="changeBooksCatalogPage(${currentBooksPage - 1})">
+        <i data-lucide="chevron-left"></i>
+        Sebelumnya
+      </button>
+
+      <span class="books-page-info">
+        Halaman ${currentBooksPage} dari ${totalPages}
+      </span>
+
+      <button
+        type="button"
+        class="books-page-btn"
+        ${currentBooksPage === totalPages ? "disabled" : ""}
+        onclick="changeBooksCatalogPage(${currentBooksPage + 1})">
+        Berikutnya
+        <i data-lucide="chevron-right"></i>
+      </button>
+    `;
+
+    grid.insertAdjacentElement("afterend", pager);
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  // Fungsi tombol pagination
+  window.changeBooksCatalogPage = function(page) {
+    currentBooksPage = page;
+    renderBooksCatalogAndLoans();
+
+    const heading = document.getElementById(
+      "books-catalog-heading"
+    );
+
+    if (heading) {
+      heading.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+    }
+  };
+
+  // Sesuaikan jumlah buku ketika ukuran layar berubah
+  booksMobileMq.addEventListener("change", function() {
+    currentBooksPage = 1;
+    renderBooksCatalogAndLoans();
+  });
+
+
   function renderBooksCatalogAndLoans() {
     const catalogSection = document.getElementById("books-catalog-section");
     const catalogHeading = document.getElementById("books-catalog-heading");
     const catalogGrid = document.getElementById("books-catalog-grid");
+    const oldPager = document.getElementById("books-catalog-pagination");
+
+    if (oldPager) oldPager.remove();
 
     const loansSection = document.getElementById("books-loans-section");
     const loansCategoryBanner = document.getElementById("books-category-loan-banner");
@@ -1061,24 +1176,20 @@
           b.category.toLowerCase().includes(q)
       );
 
-      if (catalogGrid) {
-        catalogGrid.innerHTML =
-          matches.length > 0
-            ? matches.map((b) => createBookCardHTML(b, true)).join("")
-            : `<p class="section-meta">Tidak ditemukan buku yang cocok dengan "${esc(currentBooksQuery.trim())}".</p>`;
-      }
+      renderBooksCatalogPage(
+        matches,
+        `Tidak ditemukan buku yang cocok dengan "${esc(currentBooksQuery.trim())}".`
+      );
       return;
     }
 
     if (currentBooksCategory === "All") {
       if (catalogSection) catalogSection.classList.remove("hidden");
       if (catalogHeading) catalogHeading.textContent = "Direkomendasikan untuk Anda";
-      if (catalogGrid) {
-        catalogGrid.innerHTML =
-          state.catalogBooks.length > 0
-            ? state.catalogBooks.map((b) => createBookCardHTML(b, true)).join("")
-            : `<p class="section-meta">Belum ada buku tersedia di katalog.</p>`;
-      }
+      renderBooksCatalogPage(
+        state.catalogBooks,
+        "Belum ada buku tersedia di katalog."
+      );
 
       if (loansCategoryBanner) loansCategoryBanner.classList.add("hidden");
       if (loansSection) {
@@ -1100,9 +1211,10 @@
     if (catCatalog.length > 0) {
       if (catalogSection) catalogSection.classList.remove("hidden");
       if (catalogHeading) catalogHeading.textContent = `Kategori ${currentBooksCategory}`;
-      if (catalogGrid) {
-        catalogGrid.innerHTML = catCatalog.map((b) => createBookCardHTML(b, true)).join("");
-      }
+      renderBooksCatalogPage(
+        catCatalog,
+        "Belum ada buku pada kategori ini."
+      );
     } else {
       if (catalogSection) catalogSection.classList.add("hidden");
     }
@@ -1128,7 +1240,9 @@
 
   window.filterBooksCategory = function (category, btn) {
     currentBooksCategory = category;
+    currentBooksPage = 1;
     currentBooksQuery = "";
+    
     const searchInput = document.getElementById("books-search-input");
     if (searchInput) searchInput.value = "";
 
@@ -1141,6 +1255,7 @@
     e.preventDefault();
     const input = document.getElementById("books-search-input");
     currentBooksQuery = input ? input.value.trim() : "";
+    currentBooksPage = 1;
 
     if (!currentBooksQuery) {
       currentBooksCategory = "All";
