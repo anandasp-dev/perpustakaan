@@ -292,36 +292,267 @@ if (window.lucide) lucide.createIcons();
   tombolBerikut.addEventListener("click", function () {
     if (!tombolBerikut.disabled) { state.page++; simpanUrl(); muat(); }
   });
+  
 
-  // ---------------- tombol aksi di baris tabel ----------------
+// ---------------- proses aksi peminjaman ke server ----------------
   async function aksiServer(url, pesanSukses, tombol) {
     if (tombol) tombol.disabled = true;
+
     try {
-      await panggil(url, { method: "POST" });
-      toast(pesanSukses);
+      const data = await panggil(url, {
+        method: "POST"
+      });
+
+      toast(data.message || pesanSukses);
+
+      // Muat ulang data agar status dan stok terbaru terlihat
+      await muat();
+
     } catch (galat) {
-      toast(galat.message, true);
+      console.error("Gagal memproses peminjaman:", galat);
+
+      toast(galat.message || "Gagal memperbarui data.", true);
+
+      if (tombol) tombol.disabled = false;
     }
-    await muat();
   }
 
-  badan.addEventListener("click", function (e) {
+
+  // ---------------- tombol aksi di baris tabel ----------------
+  badan.addEventListener("click", function(e) {
     const tombol = e.target.closest("button[data-aksi]");
     if (!tombol) return;
-    const p = daftar.find(function (x) { return x.id === Number(tombol.closest("tr").dataset.id); });
+
+    const p = daftar.find(function(x) {
+      return x.id === Number(tombol.closest("tr").dataset.id);
+    });
+
     if (!p) return;
 
     if (tombol.dataset.aksi === "confirm") {
-      if (!window.confirm("Konfirmasi " + p.code + "?\n" + p.title + " untuk " + p.borrower.name +
-          ".\nMasa pinjam 14 hari dihitung mulai hari ini.")) return;
-      aksiServer("/api/loans/" + p.id + "/confirm", p.code + " dikonfirmasi. Silakan serahkan bukunya.", tombol);
+      bukaModalKonfirmasi(p, tombol);
+
     } else if (tombol.dataset.aksi === "return") {
-      if (!window.confirm("Terima pengembalian " + p.code + "?\n" + p.title + " dari " + p.borrower.name + ".")) return;
-      aksiServer("/api/loans/" + p.id + "/return", p.code + " dikembalikan. Stok buku bertambah.", tombol);
+      bukaModalPengembalian(p, tombol);
+
     } else if (tombol.dataset.aksi === "edit") {
       bukaUbah(p);
     }
   });
+
+
+  
+  // ---------------- modal konfirmasi peminjaman ----------------
+  let modalKonfirmasi = null;
+
+  function buatModalKonfirmasi() {
+    if (modalKonfirmasi) return modalKonfirmasi;
+
+    modalKonfirmasi = document.createElement("div");
+    modalKonfirmasi.className = "confirm-loan-overlay";
+    modalKonfirmasi.id = "confirmLoanModal";
+
+    modalKonfirmasi.innerHTML = `
+      <div class="confirm-loan-modal" role="dialog"
+          aria-modal="true" aria-labelledby="confirmLoanTitle">
+
+        <button type="button" class="confirm-loan-close"
+                data-close-confirm aria-label="Tutup">
+          <i data-lucide="x"></i>
+        </button>
+
+        <div class="confirm-loan-icon">
+          <i data-lucide="book-check"></i>
+        </div>
+
+        <h2 id="confirmLoanTitle">Konfirmasi Pengambilan</h2>
+        <p class="confirm-loan-subtitle">
+          Pastikan informasi peminjaman sudah benar sebelum melanjutkan.
+        </p>
+
+        <div class="confirm-loan-details">
+          <div class="confirm-loan-row">
+            <span>Kode Peminjaman</span>
+            <strong id="confirmLoanCode">-</strong>
+          </div>
+
+          <div class="confirm-loan-row">
+            <span>Nama Anggota</span>
+            <strong id="confirmLoanBorrower">-</strong>
+          </div>
+
+          <div class="confirm-loan-row">
+            <span>Judul Buku</span>
+            <strong id="confirmLoanBook">-</strong>
+          </div>
+
+          <div class="confirm-loan-row">
+            <span>Durasi Pinjam</span>
+            <strong>14 Hari</strong>
+          </div>
+        </div>
+
+        <div class="confirm-loan-info">
+          <i data-lucide="info"></i>
+          <p>
+            Setelah dikonfirmasi, status peminjaman akan berubah menjadi
+            <strong>Dipinjam</strong> dan masa pinjam dihitung mulai hari ini.
+          </p>
+        </div>
+
+        <div class="confirm-loan-actions">
+          <button type="button" class="confirm-loan-cancel"
+                  data-close-confirm>
+            Batal
+          </button>
+
+          <button type="button" class="confirm-loan-submit"
+                  id="confirmLoanSubmit">
+            Ya, Konfirmasi
+          </button>
+        </div>
+
+      </div>
+    `;
+
+    document.body.appendChild(modalKonfirmasi);
+
+    if (window.lucide) lucide.createIcons();
+
+    modalKonfirmasi.addEventListener("click", function(e) {
+      if (e.target === modalKonfirmasi ||
+          e.target.closest("[data-close-confirm]")) {
+        tutupModalKonfirmasi();
+      }
+    });
+
+    return modalKonfirmasi;
+  }
+
+  function tutupModalKonfirmasi() {
+    if (modalKonfirmasi) {
+      modalKonfirmasi.classList.remove("show");
+    }
+  }
+
+  function bukaModalKonfirmasi(p, tombol) {
+    const modal = buatModalKonfirmasi();
+    // Kembalikan tampilan ke mode pengambilan
+    modal.querySelector(".confirm-loan-icon").innerHTML =
+      '<i data-lucide="book-check"></i>';
+
+    modal.querySelector(".confirm-loan-subtitle").textContent =
+      "Pastikan informasi peminjaman sudah benar sebelum melanjutkan.";
+
+    modal.querySelectorAll(".confirm-loan-row")[3]
+      .querySelector("span").textContent = "Durasi Pinjam";
+
+    modal.querySelectorAll(".confirm-loan-row")[3]
+      .querySelector("strong").textContent = "14 Hari";
+
+    modal.querySelector(".confirm-loan-info p").innerHTML =
+      "Setelah dikonfirmasi, status peminjaman akan berubah menjadi " +
+      "<strong>Dipinjam</strong> dan masa pinjam dihitung mulai hari ini.";
+
+    if (window.lucide) lucide.createIcons();
+
+        document.getElementById("confirmLoanCode").textContent = p.code;
+        document.getElementById("confirmLoanBorrower").textContent =
+          p.borrower.name;
+        document.getElementById("confirmLoanBook").textContent = p.title;
+
+        const tombolKonfirmasi =
+          document.getElementById("confirmLoanSubmit");
+
+        tombolKonfirmasi.disabled = false;
+        tombolKonfirmasi.textContent = "Ya, Konfirmasi";
+
+        modal.classList.add("show");
+
+        tombolKonfirmasi.onclick = async function() {
+          tombolKonfirmasi.disabled = true;
+          tombolKonfirmasi.textContent = "Memproses...";
+
+          tutupModalKonfirmasi();
+
+          await aksiServer(
+            "/api/loans/" + p.id + "/confirm",
+            p.code + " berhasil dikonfirmasi. Silakan serahkan bukunya.",
+            tombol
+          );
+        };
+      }
+
+
+      // Tutup modal menggunakan tombol Escape
+      document.addEventListener("keydown", function(e) {
+        if (e.key === "Escape") {
+          tutupModalKonfirmasi();
+        }
+      });
+
+
+
+  function bukaModalPengembalian(p, tombol) {
+    const modal = buatModalKonfirmasi();
+
+    // Ubah isi modal menjadi konfirmasi pengembalian
+    modal.querySelector(".confirm-loan-icon").innerHTML =
+      '<i data-lucide="rotate-ccw"></i>';
+
+    document.getElementById("confirmLoanTitle").textContent =
+      "Konfirmasi Pengembalian";
+
+    modal.querySelector(".confirm-loan-subtitle").textContent =
+      "Pastikan buku sudah diterima kembali dari anggota.";
+
+    document.getElementById("confirmLoanCode").textContent = p.code;
+
+    document.getElementById("confirmLoanBorrower").textContent =
+      p.borrower.name;
+
+    document.getElementById("confirmLoanBook").textContent =
+      p.title;
+
+    // Baris keempat menampilkan tanggal jatuh tempo
+    const barisTanggal = modal.querySelectorAll(".confirm-loan-row")[3];
+
+    barisTanggal.querySelector("span").textContent =
+      "Tanggal Jatuh Tempo";
+
+    barisTanggal.querySelector("strong").textContent =
+      p.due_date || "-";
+
+    // Informasi pengembalian
+    modal.querySelector(".confirm-loan-info p").innerHTML =
+      "Pastikan buku telah diterima kembali. Setelah dikonfirmasi, " +
+      "status peminjaman berubah menjadi <strong>Dikembalikan</strong> " +
+      "dan stok buku akan diperbarui.";
+
+    if (window.lucide) lucide.createIcons();
+
+    const tombolKonfirmasi =
+      document.getElementById("confirmLoanSubmit");
+
+    tombolKonfirmasi.disabled = false;
+    tombolKonfirmasi.textContent = "Ya, Terima Pengembalian";
+
+    modal.classList.add("show");
+
+    tombolKonfirmasi.onclick = async function() {
+      tombolKonfirmasi.disabled = true;
+      tombolKonfirmasi.textContent = "Memproses...";
+
+      tutupModalKonfirmasi();
+
+      await aksiServer(
+        "/api/loans/" + p.id + "/return",
+        p.code + " berhasil dikembalikan. Stok buku bertambah.",
+        tombol
+      );
+    };
+  }
+
 
   // ---------------- dropdown otomatis & validasi peminjam + buku ----------------
   let semuaAnggotaDb = [];
