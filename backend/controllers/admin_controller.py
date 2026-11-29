@@ -24,7 +24,6 @@ PER_PAGE = 8
 BOOKS_PER_PAGE = 8
 MEMBERS_PER_PAGE = 8
 
-# huruf (termasuk beraksen), spasi, titik, apostrof, tanda hubung; 3-100 karakter dan wajib memuat minimal 1 huruf
 NAME_RE = re.compile(r"(?=(?:[^\W\d_]|[ .'\-]){3,100}$)[ .'\-]*[^\W\d_](?:[^\W\d_]|[ .'\-])*")
 NPM_RE = re.compile(r"[0-9]{12}")
 PHONE_RE = re.compile(r"08[0-9]{8,11}")
@@ -58,7 +57,6 @@ def _member_row(row):
 
 
 def _check_profile(body):
-    """Periksa nama, email, HP, Program studi. Hasil: ((nama, email, hp, program_study), None) atau (None, pesan)."""
     name = " ".join(str(body.get("name") or "").split())
     email = str(body.get("email") or "").strip()
     phone = str(body.get("phone") or "").replace(" ", "").replace("-", "")
@@ -403,7 +401,6 @@ def _path_id(request):
 
 
 def _canonical_category(text):
-    """'self-growth' / 'SELF-GROWTH' -> 'Self-growth'. Tidak dikenal -> None."""
     for name in CATEGORIES:
         if name.lower() == str(text).strip().lower():
             return name
@@ -414,7 +411,6 @@ ISBN_CLEAN_RE = re.compile(r"^(?:\d{9}[\dX]|\d{13})$")
 
 
 def _normalize_isbn(raw):
-    """Periksa format ISBN-10 / ISBN-13 (boleh tanda hubung, boleh kosong)."""
     text = str(raw or "").strip().upper()
     if not text:
         return None, None
@@ -443,7 +439,6 @@ def _book_row(row):
 
 
 def _book_fields(body):
-    """Periksa isian buku. Hasil: ((judul, penulis, kategori, total, isbn), None) atau (None, pesan)."""
     title = str(body.get("title") or "").strip()
     author = str(body.get("author") or "").strip()
     category = _canonical_category(body.get("category") or "")
@@ -464,6 +459,7 @@ def _book_fields(body):
     if not 0 <= total <= 9999:
         return None, "Stok harus berupa angka 0 sampai 9999"
     return (title, author, category, total, isbn), None
+
 
 def books(request):
     Loan.expire_stale()
@@ -596,7 +592,6 @@ def reports(request):
 
 
 def _display_status(row):
-    """Status untuk tampilan: 'borrowed' yang lewat jatuh tempo jadi 'overdue'."""
     if row["status"] == "borrowed" and row["due_date"] and row["due_date"] < _today_wib():
         return "overdue"
     return row["status"]
@@ -646,7 +641,6 @@ def loans(request):
 
 
 def create_loan(request):
-    """Petugas mencatat peminjaman langsung di meja layanan (tanpa booking)."""
     body = request.json()
     member_text = str(body.get("member") or "").strip()
     book_text = str(body.get("book") or "").strip()
@@ -691,181 +685,13 @@ def create_loan(request):
         return error(str(exc), 409)
 
 
-def _relative_time(dt):
-    """Ubah datetime MySQL jadi teks '2 menit lalu', '1 jam lalu', atau 'Kemarin'."""
-    if dt is None:
-        return ""
-    now = _now_wib()
-    if isinstance(dt, date) and not isinstance(dt, datetime):
-        diff_days = (now.date() - dt).days
-        if diff_days <= 0:
-            return "Hari ini"
-        if diff_days == 1:
-            return "Kemarin"
-        return f"{diff_days} hari lalu"
-
-    secs = max(0, int((now - dt).total_seconds()))
-    if secs < 60:
-        return "Baru saja"
-    if secs < 3600:
-        return f"{secs // 60} menit lalu"
-    if secs < 86400:
-        return f"{secs // 3600} jam lalu"
-    days = secs // 86400
-    if days == 1:
-        return "Kemarin"
-    return f"{days} hari lalu"
-
-
 def notifications(request):
-    """Gabungkan aktivitas terbaru dan cek status baca dari user.notif_seen_at."""
-    from database.db import cursor
-    Loan.expire_stale()
-    today = _today_wib()
-    items = []
-
-    with cursor() as cur:
-        cur.execute("SELECT notif_seen_at FROM `user` WHERE id = %s", (request.user["id"],))
-        user_row = cur.fetchone()
-        seen_at = user_row["notif_seen_at"] if user_row else None
-
-        cur.execute(
-            "SELECT p.id, p.due_date, u.full_name, b.title "
-            "FROM peminjaman p "
-            "JOIN `user` u ON u.id = p.user_id "
-            "JOIN buku b ON b.id = p.book_id "
-            "WHERE p.status = 'borrowed' AND p.due_date < %s "
-            "ORDER BY p.due_date ASC LIMIT 4",
-            (today,),
-        )
-        for r in cur.fetchall():
-            overdue_dt = datetime.combine(r["due_date"] + timedelta(days=1), datetime.min.time())
-            items.append({
-                "key": f"overdue-{r['id']}-{r['due_date']}",
-                "icon": "circle-alert",
-                "tone": "red",
-                "title": "Buku terlambat",
-                "detail": f"Terlambat \u2022 {r['title']} ({r['full_name']}) perlu diingatkan.",
-                "time": _relative_time(r["due_date"]),
-                "event_dt": overdue_dt,
-                "page": "peminjaman",
-            })
-
-        cur.execute(
-            "SELECT p.id, p.borrowed_at, u.full_name, b.title "
-            "FROM peminjaman p "
-            "JOIN `user` u ON u.id = p.user_id "
-            "JOIN buku b ON b.id = p.book_id "
-            "WHERE p.status = 'pending' "
-            "ORDER BY p.borrowed_at DESC LIMIT 4"
-        )
-        for r in cur.fetchall():
-            items.append({
-                "key": f"pending-{r['id']}",
-                "icon": "clock",
-                "tone": "blue",
-                "title": "Menunggu konfirmasi pinjam",
-                "detail": f"Booking \u2022 {r['full_name']} ingin meminjam {r['title']}.",
-                "time": _relative_time(r["borrowed_at"]),
-                "event_dt": r["borrowed_at"] or datetime.min,
-                "page": "peminjaman",
-            })
-
-        cur.execute(
-            "SELECT p.id, p.returned_at, u.full_name, b.title "
-            "FROM peminjaman p "
-            "JOIN `user` u ON u.id = p.user_id "
-            "JOIN buku b ON b.id = p.book_id "
-            "WHERE p.status = 'returned' AND p.returned_at IS NOT NULL "
-            "ORDER BY p.returned_at DESC LIMIT 3"
-        )
-        for r in cur.fetchall():
-            items.append({
-                "key": f"returned-{r['id']}",
-                "icon": "book-open",
-                "tone": "blue",
-                "title": "Buku dikembalikan",
-                "detail": f"Pengembalian \u2022 {r['title']} oleh {r['full_name']} kembali ke rak.",
-                "time": _relative_time(r["returned_at"]),
-                "event_dt": r["returned_at"] or datetime.min,
-                "page": "peminjaman",
-            })
-
-        cur.execute(
-            "SELECT id, full_name, created_at FROM `user` "
-            "WHERE role = 'member' ORDER BY created_at DESC, id DESC LIMIT 3"
-        )
-        for r in cur.fetchall():
-            items.append({
-                "key": f"member-{r['id']}",
-                "icon": "user-plus",
-                "tone": "blue",
-                "title": "Anggota baru terdaftar",
-                "detail": f"Anggota \u2022 {r['full_name']} bergabung di perpustakaan.",
-                "time": _relative_time(r["created_at"]),
-                "event_dt": r["created_at"] or datetime.min,
-                "page": "anggota",
-            })
-
-        try:
-            cur.execute("SHOW COLUMNS FROM kunjungan LIKE 'created_at'")
-            has_created_at = cur.fetchone() is not None
-            if has_created_at:
-                cur.execute(
-                    "SELECT k.id, k.created_at AS dt, k.purpose, COALESCE(u.full_name, k.visitor_name) AS name "
-                    "FROM kunjungan k LEFT JOIN `user` u ON u.id = k.user_id "
-                    "ORDER BY k.created_at DESC, k.id DESC LIMIT 3"
-                )
-            else:
-                cur.execute(
-                    "SELECT k.id, k.visit_date AS dt, k.purpose, COALESCE(u.full_name, k.visitor_name) AS name "
-                    "FROM kunjungan k LEFT JOIN `user` u ON u.id = k.user_id "
-                    "ORDER BY k.visit_date DESC, k.id DESC LIMIT 3"
-                )
-            for r in cur.fetchall():
-                dt_val = r["dt"]
-                if isinstance(dt_val, datetime):
-                    event_dt = dt_val
-                elif isinstance(dt_val, date):
-                    event_dt = datetime.combine(dt_val, datetime.min.time())
-                else:
-                    event_dt = datetime.min
-                items.append({
-                    "key": f"visit-{r['id']}",
-                    "icon": "footprints",
-                    "tone": "gray",
-                    "title": "Aktivitas kunjungan anggota" if r.get("purpose") == "Login portal anggota" else "Pengunjung check-in",
-                    "detail": f"Pengunjung \u2022 {r['name']} ({r.get('purpose') or 'Kunjungan perpustakaan'}).",
-                    "time": _relative_time(dt_val),
-                    "event_dt": event_dt,
-                    "page": "pengunjung",
-                })
-        except Exception:
-            pass
-
-    items.sort(key=lambda x: x["event_dt"], reverse=True)
-    result_items = items[:10]
-
-    for it in result_items:
-        event_dt = it.pop("event_dt")
-        it["unread"] = seen_at is None or event_dt > seen_at
-
-    unread_count = sum(1 for it in result_items if it["unread"])
-    return Response(200, {"notifications": result_items, "unread": unread_count})
+    return Response(200, {"notifications": [], "unread": 0})
 
 
 def mark_notifications_read(request):
-    """Tandai notifikasi sudah dibaca menggunakan kolom user.notif_seen_at."""
-    from database.db import cursor
+    return Response(200, {"message": "OK"})
 
-    now = _now_wib()
-    with cursor() as cur:
-        cur.execute(
-            "UPDATE `user` SET notif_seen_at = %s WHERE id = %s",
-            (now, request.user["id"]),
-        )
-
-    return Response(200, {"message": "Status notifikasi berhasil disimpan"})
 
 VISITORS_PER_PAGE = 8
 ALLOWED_VISITOR_PURPOSES = {
@@ -1044,6 +870,7 @@ def update_visitor(request):
 
     return Response(200, {"id": visitor_id, "code": f"VS-{visitor_id:04d}", "message": "Data pengunjung diperbarui"})
 
+
 def delete_visitor(request):
     from database.db import cursor
 
@@ -1074,7 +901,6 @@ def delete_loan(request):
         if not loan:
             return error("Data peminjaman tidak ditemukan", 404)
 
-        # Kembalikan stok buku jika transaksi pinjaman yang aktif dihapus
         if loan["status"] in ("borrowed", "overdue", "pending"):
             cur.execute("UPDATE buku SET stock = stock + 1 WHERE id = %s", (loan["book_id"],))
 
