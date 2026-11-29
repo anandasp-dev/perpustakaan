@@ -31,11 +31,13 @@
         </div>
 
     </section>
-
-    <div class="search">
-        <i data-lucide="search"></i>
-        <input type="text" id="cariAdmin" name="q" placeholder="Cari nama, email, NPM, atau kode admin">
-    </div>
+    <form class="toolbar" method="GET" action="KAdmin.html">
+        <div class="search">
+            <i data-lucide="search"></i>
+            <input type="text" id="searchInput" name="q" autocomplete="off"
+                placeholder="Cari nama, email, atau ID Anggota">
+        </div>
+    </form>
 
     <div class="section-row">
         <h2 class="section-title">Daftar admin</h2>
@@ -115,11 +117,13 @@
                 <div class="field-row">
                     <div class="field">
                         <label for="aPassword">Kata sandi *</label>
-                        <input type="password" id="aPassword" name="password" placeholder="Minimal 8 karakter" minlength="8" required>
+                        <input type="password" id="aPassword" name="password" placeholder="Minimal 8 karakter"
+                            minlength="8" required>
                     </div>
                     <div class="field">
                         <label for="aPasswordConfirm">Konfirmasi kata sandi *</label>
-                        <input type="password" id="aPasswordConfirm" name="password_confirmation" placeholder="Ulangi kata sandi" minlength="8" required>
+                        <input type="password" id="aPasswordConfirm" name="password_confirmation"
+                            placeholder="Ulangi kata sandi" minlength="8" required>
                     </div>
                 </div>
 
@@ -160,7 +164,8 @@
                     </div>
                 </div>
 
-                <div class="info-strip">Akun admin baru langsung aktif dan dapat masuk menggunakan email/NPM serta kata sandi yang dibuat.</div>
+                <div class="info-strip">Akun admin baru langsung aktif dan dapat masuk menggunakan email/NPM serta kata
+                    sandi yang dibuat.</div>
 
             </div>
 
