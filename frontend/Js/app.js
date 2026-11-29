@@ -243,6 +243,92 @@
     });
   }
 
+  // Tombol burger untuk layar kecil: disisipkan lewat JS ke kanan foto profil,
+  // jadi HTML keempat halaman member tidak perlu diubah.
+  function setupMobileMenu() {
+    const navbar = document.querySelector(".navbar");
+    const kanan = document.querySelector(".nav-right");
+    if (!navbar || !kanan || document.getElementById("nav-burger")) return;   // cukup dibuat sekali
+
+    const tombol = document.createElement("button");
+    tombol.type = "button";
+    tombol.id = "nav-burger";
+    tombol.className = "nav-burger";
+    tombol.setAttribute("aria-label", "Buka menu");
+    tombol.setAttribute("aria-expanded", "false");
+    tombol.innerHTML =
+      '<svg class="icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" ' +
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
+        '<line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line>' +
+        '<line x1="3" y1="18" x2="21" y2="18"></line></svg>' +
+      '<svg class="icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" ' +
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
+        '<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+    kanan.appendChild(tombol);   // paling akhir = di kanan foto profil
+
+    function setBuka(buka) {
+      navbar.classList.toggle("menu-open", buka);
+      tombol.setAttribute("aria-expanded", String(buka));
+      tombol.setAttribute("aria-label", buka ? "Tutup menu" : "Buka menu");
+    }
+
+    tombol.addEventListener("click", function (e) {
+      e.stopPropagation();
+      const dropdown = document.getElementById("notif-dropdown");   // jangan tumpang tindih dengan lonceng
+      if (dropdown) dropdown.classList.add("hidden");
+      setBuka(!navbar.classList.contains("menu-open"));
+    });
+
+    const lonceng = document.getElementById("notif-bell-btn");
+    if (lonceng) lonceng.addEventListener("click", function () { setBuka(false); });
+
+    // klik di mana saja selain tombol burger, atau tekan Escape -> menu menutup
+    document.addEventListener("click", function () { setBuka(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") setBuka(false); });
+
+    // layar diputar atau dilebarkan sampai menu biasa tampil lagi -> pastikan keadaan tertutup
+    window.matchMedia("(min-width: 821px)").addEventListener("change", function (e) {
+      if (e.matches) setBuka(false);
+    });
+    // layar diputar atau dilebarkan sampai menu biasa tampil lagi -> pastikan keadaan tertutup
+    window.matchMedia("(min-width: 821px)").addEventListener("change", function (e) {
+      if (e.matches) setBuka(false);
+    });
+
+    // Gesture swipe kiri untuk membuka menu & swipe kanan untuk menutup menu (layar <= 820px)
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchBlocked = false;
+
+    document.addEventListener("touchstart", function (e) {
+      if (e.touches.length !== 1) return;
+      const target = e.target;
+      touchBlocked = Boolean(
+        target.closest(".modal-backdrop:not(.hidden), input, textarea, select, .nav-menu, [data-no-swipe]")
+      );
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+
+    document.addEventListener("touchend", function (e) {
+      if (touchBlocked || !window.matchMedia("(max-width: 820px)").matches) return;
+      if (!e.changedTouches || e.changedTouches.length !== 1) return;
+
+      const deltaX = e.changedTouches[0].clientX - touchStartX;
+      const deltaY = e.changedTouches[0].clientY - touchStartY;
+
+      if (Math.abs(deltaX) < 60 || Math.abs(deltaX) <= Math.abs(deltaY) * 1.3) return;
+
+      if (deltaX < 0) {
+        const dropdown = document.getElementById("notif-dropdown");
+        if (dropdown) dropdown.classList.add("hidden");
+        setBuka(true);
+      } else {
+        setBuka(false);
+      }
+    }, { passive: true });
+  }
+
   function initSharedShell(pageName) {
     if (!state.isLoggedIn) {
       state.isLoggedIn = true;
@@ -271,6 +357,7 @@
 
     renderNotificationDropdown();
     startCountdown();
+    setupMobileMenu();
     startNotificationPolling();
   }
 
@@ -725,6 +812,88 @@
     renderHomeCatalog();
   }
 
+  let currentHomePage = 1;
+  let currentLoanHistoryPage = 1;
+  const HOME_MOBILE_PAGE_SIZE = 6;
+  const HOME_DESKTOP_PAGE_SIZE = 15;
+  const LOAN_HISTORY_PAGE_SIZE = 4;
+  const LOAN_HISTORY_CONTAINER_ID = "loans-history-container";
+  const homeMobileMq = window.matchMedia("(max-width: 720px)");
+
+  function renderLoanHistoryItemHTML(item) {
+    // Gunakan fungsi pembuat card/row riwayat yang sudah ada di app_5.js
+    // Misalnya createLoanHistoryCardHTML(item) atau return string HTML item riwayat
+    return createHistoryCardHTML(item);
+  }
+
+  function getLoanHistorySource() {
+    if (Array.isArray(state.loanHistory)) return state.loanHistory;
+    if (Array.isArray(state.loan_history)) return state.loan_history;
+    return [];
+  }
+
+  function renderLoanHistorySection() {
+    const container = document.getElementById(LOAN_HISTORY_CONTAINER_ID);
+    if (!container) {
+      console.warn("Container riwayat tidak ditemukan:", LOAN_HISTORY_CONTAINER_ID);
+      return;
+    }
+
+    const historyItems = getLoanHistorySource();
+
+    const existingPager = document.getElementById("loan-history-pagination");
+    if (existingPager) existingPager.remove();
+
+    if (historyItems.length === 0) {
+      container.innerHTML = `<p class="empty-history-text">Belum ada pengembalian pada periode ini. Pinjaman yang selesai akan muncul di sini.</p>`;
+      return;
+    }
+
+    if (historyItems.length <= LOAN_HISTORY_PAGE_SIZE) {
+      container.innerHTML = `<div class="loans-grid">${historyItems.map(renderLoanHistoryItemHTML).join("")}</div>`;
+      return;
+    }
+
+    const totalPages = Math.ceil(historyItems.length / LOAN_HISTORY_PAGE_SIZE);
+    if (currentLoanHistoryPage > totalPages) currentLoanHistoryPage = totalPages;
+    if (currentLoanHistoryPage < 1) currentLoanHistoryPage = 1;
+
+    const startIndex = (currentLoanHistoryPage - 1) * LOAN_HISTORY_PAGE_SIZE;
+    const pageItems = historyItems.slice(startIndex, startIndex + LOAN_HISTORY_PAGE_SIZE);
+
+    container.innerHTML = `<div class="loans-grid">${pageItems.map(renderLoanHistoryItemHTML).join("")}</div>`;
+
+    const pager = document.createElement("div");
+    pager.id = "loan-history-pagination";
+    pager.className = "home-books-pagination";
+    pager.innerHTML = `
+      <button
+        type="button"
+        class="btn btn-outline home-page-btn"
+        ${currentLoanHistoryPage <= 1 ? "disabled" : ""}
+        onclick="changeLoanHistoryPage(${currentLoanHistoryPage - 1})"
+      >
+        ← Prev
+      </button>
+      <span class="home-page-info">Halaman ${currentLoanHistoryPage} dari ${totalPages}</span>
+      <button
+        type="button"
+        class="btn btn-outline home-page-btn"
+        ${currentLoanHistoryPage >= totalPages ? "disabled" : ""}
+        onclick="changeLoanHistoryPage(${currentLoanHistoryPage + 1})"
+      >
+        Next →
+      </button>
+    `;
+
+    container.insertAdjacentElement("afterend", pager);
+  }
+
+  function getHomePageSize() {
+    return homeMobileMq.matches ? HOME_MOBILE_PAGE_SIZE : HOME_DESKTOP_PAGE_SIZE;
+    
+  }
+
   function renderHomeCatalog() {
     const grid = document.getElementById("home-books-grid");
     if (!grid) return;
@@ -734,6 +903,10 @@
       return book.category.toLowerCase() === currentHomeCategory.toLowerCase();
     });
 
+    // Hapus bar pagination lama sebelum render ulang agar tidak dobel
+    const existingPager = document.getElementById("home-books-pagination");
+    if (existingPager) existingPager.remove();
+
     if (filtered.length === 0) {
       grid.innerHTML =
         currentHomeCategory === "All"
@@ -742,8 +915,83 @@
       return;
     }
 
-    grid.innerHTML = filtered.map((b) => createBookCardHTML(b, false)).join("");
+    const pageSize = getHomePageSize();
+
+    // Jika jumlah buku tidak melebihi batas halaman, tampilkan semua tanpa pagination
+    if (filtered.length <= pageSize) {
+      grid.innerHTML = filtered.map((b) => createBookCardHTML(b, false)).join("");
+      return;
+    }
+
+    const totalPages = Math.ceil(filtered.length / pageSize);
+    if (currentHomePage > totalPages) currentHomePage = totalPages;
+    if (currentHomePage < 1) currentHomePage = 1;
+
+    const startIndex = (currentHomePage - 1) * pageSize;
+    const pageItems = filtered.slice(startIndex, startIndex + pageSize);
+
+    grid.innerHTML = pageItems.map((b) => createBookCardHTML(b, false)).join("");
+
+    const pager = document.createElement("div");
+    pager.id = "home-books-pagination";
+    pager.className = "home-books-pagination";
+    pager.innerHTML = `
+      <button
+        type="button"
+        class="btn btn-outline home-page-btn"
+        ${currentHomePage <= 1 ? "disabled" : ""}
+        onclick="changeHomeBooksPage(${currentHomePage - 1})"
+      >
+        ← Prev
+      </button>
+      <span class="home-page-info">Halaman ${currentHomePage} dari ${totalPages}</span>
+      <button
+        type="button"
+        class="btn btn-outline home-page-btn"
+        ${currentHomePage >= totalPages ? "disabled" : ""}
+        onclick="changeHomeBooksPage(${currentHomePage + 1})"
+      >
+        Next →
+      </button>
+    `;
+
+    grid.insertAdjacentElement("afterend", pager);
   }
+
+  window.changeLoanHistoryPage = function (page) {
+    const container = document.getElementById(LOAN_HISTORY_CONTAINER_ID);
+    if (!container) return;
+
+    const totalPages = Math.max(
+      1,
+      Math.ceil(getLoanHistorySource().length / LOAN_HISTORY_PAGE_SIZE)
+    );
+    currentLoanHistoryPage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+
+    renderLoanHistorySection();
+    container.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
+  window.changeHomeBooksPage = function (page) {
+    const grid = document.getElementById("home-books-grid");
+    if (!grid) return;
+
+    const filteredCount = state.catalogBooks.filter((book) => {
+      if (currentHomeCategory === "All") return true;
+      return book.category.toLowerCase() === currentHomeCategory.toLowerCase();
+    }).length;
+
+    const totalPages = Math.max(1, Math.ceil(filteredCount / getHomePageSize()));
+    currentHomePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+
+    renderHomeCatalog();
+    grid.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
+  homeMobileMq.addEventListener("change", function () {
+    currentHomePage = 1;
+    renderHomeCatalog();
+  });
 
   window.filterHomeBooks = function (category, btn) {
     currentHomeCategory = category;
@@ -757,18 +1005,6 @@
     const input = document.getElementById("home-search-input");
     const query = input ? input.value.trim() : "";
     window.location.href = buildPageUrl("buku", query ? `q=${encodeURIComponent(query)}` : "");
-  };
-
-  window.toggleEventSeat = function () {
-    state.eventSaved = !state.eventSaved;
-    saveState();
-    const btn = document.getElementById("btn-save-seat");
-    if (btn) btn.textContent = state.eventSaved ? "Seat reserved ✓" : "Save your seat →";
-    showToast(
-      state.eventSaved
-        ? "Kursi Anda untuk Between the Pages berhasil dipesan."
-        : "Reservasi kursi dibatalkan."
-    );
   };
 
   // =========================================================
@@ -1035,11 +1271,12 @@
   // =========================================================
   // PAGE: PINJAMAN SAYA (pinjaman.html)
   // =========================================================
+    
   function initLoansPage() {
     const activeStatEl = document.getElementById("loans-stat-active");
     const monthlyStatEl = document.getElementById("loans-stat-monthly");
     const activeGrid = document.getElementById("loans-active-grid");
-    const historyContainer = document.getElementById("loans-history-container");
+
 
     if (activeStatEl) activeStatEl.textContent = padTwo(state.activeLoans.length);
     if (monthlyStatEl) monthlyStatEl.textContent = padTwo(state.user.monthlyBorrowed);
@@ -1051,13 +1288,11 @@
           : `<p class="section-meta">Belum ada pinjaman aktif saat ini.</p>`;
     }
 
-    if (historyContainer) {
-      historyContainer.innerHTML =
-        state.loanHistory.length === 0
-          ? `<p class="empty-history-text">Belum ada pengembalian pada periode ini. Pinjaman yang selesai akan muncul di sini.</p>`
-          : `<div class="loans-grid">${state.loanHistory.map(createHistoryCardHTML).join("")}</div>`;
-    }
+
+
     renderMonthlyStatCards();
+    currentLoanHistoryPage = 1;
+    renderLoanHistorySection();
   }
 
   // =========================================================
