@@ -366,3 +366,22 @@ class Stats:
                 "new_in_period": int(member_row["new_period"]),
             },
         }
+    @staticmethod
+    def public_summary():
+        """Statistik publik untuk halaman login."""
+        with cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS total_books FROM buku")
+            books = cur.fetchone()
+
+            cur.execute(
+                """SELECT COUNT(*) AS total_members
+                FROM `user`
+                WHERE role = 'member'
+                AND status = 'active'"""
+            )
+            members = cur.fetchone()
+
+        return {
+        "total_books": int(books["total_books"]),
+        "total_members": int(members["total_members"])
+        }

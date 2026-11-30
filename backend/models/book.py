@@ -14,7 +14,8 @@ class BookRuleError(Exception):
 
 # SELECT bersama untuk halaman admin; "active" = eksemplar yang sedang dipinjam atau dibooking
 _ADMIN_SELECT = (
-    "SELECT b.id, b.title, b.author, b.category, b.isbn, b.stock, b.cover, "
+    "SELECT b.id, b.title, b.author, b.synopsis, "
+    "b.category, b.isbn, b.stock, b.cover, "
     "COALESCE(a.active, 0) AS active "
     "FROM buku b "
     "LEFT JOIN (SELECT book_id, COUNT(*) AS active FROM peminjaman "
@@ -27,7 +28,11 @@ class Book:
     @staticmethod
     def find_all(search=None, category=None):
         """Ambil daftar buku. Boleh dicari (judul/penulis/ISBN) dan disaring kategori."""
-        sql = "SELECT id, title, author, category, isbn, stock, cover FROM buku"
+        sql = """
+                    SELECT id, title, author, synopsis,
+                        category, isbn, stock, cover
+                    FROM buku
+                """
         conditions = []
         params = []
 
@@ -64,8 +69,12 @@ class Book:
         """Ambil satu buku berdasarkan id. Tidak ada -> None."""
         with cursor() as cur:
             cur.execute(
-                "SELECT id, title, author, category, isbn, stock, cover "
-                "FROM buku WHERE id = %s",
+                """
+                SELECT id, title, author, synopsis,
+                    category, isbn, stock, cover
+                FROM buku
+                WHERE id = %s
+                """,
                 (book_id,),
             )
             return cur.fetchone()
@@ -169,43 +178,115 @@ class Book:
         }
 
     @staticmethod
-    def admin_create(title, author, category, total, isbn=None):
-        """Tambah buku baru: semua eksemplar langsung tersedia."""
+    def admin_create(title, author, category, total, isbn=None, synopsis=""):
+        """Tambah buku baru beserta sinopsis."""
         with cursor() as cur:
             Book._ensure_unique(cur, title, author, isbn=isbn)
-            cur.execute(
-                "INSERT INTO buku (title, author, category, isbn, stock) VALUES (%s, %s, %s, %s, %s)",
-                (title, author, category, isbn, total),
-            )
-            return Book._admin_get(cur, cur.lastrowid)
 
+            cur.execute(
+                """
+                INSERT INTO buku
+                (title, author, synopsis, category, isbn, stock)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (title, author, synopsis, category, isbn, total),
+            )
+
+            new_book_id = cur.lastrowid
+
+        # Kembalikan data yang sudah disimpan tanpa query tambahan
+        return {
+            "id": new_book_id,
+            "title": title,
+            "author": author,
+            "synopsis": synopsis,
+            "category": category,
+            "isbn": isbn,
+            "stock": total,
+            "cover": None,
+            "active": 0,
+        }
+
+
+    
     @staticmethod
-    def admin_update(book_id, title, author, category, total, isbn=None):
-        """Ubah data buku. `total` = stok total; yang tersedia = total - yang sedang keluar."""
+    def admin_update(book_id, title, author, category, total, isbn=None, synopsis=""):
+        """Ubah data buku beserta sinopsis."""
         with cursor() as cur:
-            cur.execute("SELECT id FROM buku WHERE id = %s FOR UPDATE", (book_id,))
-            if cur.fetchone() is None:
+            cur.execute(
+                "SELECT id, cover FROM buku WHERE id = %s FOR UPDATE",
+                (book_id,)
+            )
+
+            existing_book = cur.fetchone()
+
+            if existing_book is None:
                 raise BookNotFoundError("Buku tidak ditemukan")
 
-            Book._ensure_unique(cur, title, author, isbn=isbn, ignore_id=book_id)
+            Book._ensure_unique(
+                cur,
+                title,
+                author,
+                isbn=isbn,
+                ignore_id=book_id
+            )
 
             cur.execute(
-                "SELECT COUNT(*) AS active FROM peminjaman "
-                "WHERE book_id = %s AND status IN ('pending', 'borrowed')",
-                (book_id,),
+                """
+                SELECT COUNT(*) AS active
+                FROM peminjaman
+                WHERE book_id = %s
+                AND status IN ('pending', 'borrowed')
+                """,
+                (book_id,)
             )
+
             active = cur.fetchone()["active"]
+
             if total < active:
                 raise BookRuleError(
                     f"Stok tidak boleh kurang dari {active} "
                     "(eksemplar yang sedang dipinjam atau dibooking)"
                 )
 
+            available = total - active
+
             cur.execute(
-                "UPDATE buku SET title = %s, author = %s, category = %s, isbn = %s, stock = %s WHERE id = %s",
-                (title, author, category, isbn, total - active, book_id),
+                """
+                UPDATE buku
+                SET title = %s,
+                    author = %s,
+                    synopsis = %s,
+                    category = %s,
+                    isbn = %s,
+                    stock = %s
+                WHERE id = %s
+                """,
+                (
+                    title,
+                    author,
+                    synopsis,
+                    category,
+                    isbn,
+                    available,
+                    book_id
+                )
             )
-            return Book._admin_get(cur, book_id)
+
+            old_cover = existing_book["cover"]
+
+        return {
+            "id": book_id,
+            "title": title,
+            "author": author,
+            "synopsis": synopsis,
+            "category": category,
+            "isbn": isbn,
+            "stock": available,
+            "cover": old_cover,
+            "active": active,
+        }
+
 
     @staticmethod
     def admin_delete(book_id):

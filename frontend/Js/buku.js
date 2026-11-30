@@ -434,6 +434,7 @@ if (window.lucide) lucide.createIcons();
   formTambah.addEventListener("submit", async function (e) {
     e.preventDefault();
     const title = document.getElementById("bJudul").value.trim();
+    const synopsis = document.getElementById("bSynopsis").value.trim();
     const author = document.getElementById("bPenulis").value.trim();
     const category = KATEGORI[document.getElementById("bKategori").value];
     const total = Number(bStok.value);
@@ -453,7 +454,8 @@ if (window.lucide) lucide.createIcons();
         author: author,
         category: category,
         isbn: cekIsbn.nilai,
-        total: total
+        total: total,
+        synopsis: synopsis
       }));
 
       let galatSampul = "";
@@ -489,6 +491,7 @@ if (window.lucide) lucide.createIcons();
       document.getElementById("eId").value = b.code;
       document.getElementById("editBookSub").textContent = b.code + " \u2022 " + b.title;
       document.getElementById("eJudul").value = b.title;
+      document.getElementById("eSynopsis").value = b.synopsis || "";
       document.getElementById("ePenulis").value = b.author;
       document.getElementById("eKategori").value = KATEGORI_LAYAR[b.category] || "";
       document.getElementById("eStok").value = b.total;
@@ -509,6 +512,7 @@ if (window.lucide) lucide.createIcons();
     e.preventDefault();
     if (!bukuDiubah) return;
     const title = document.getElementById("eJudul").value.trim();
+    const synopsis = document.getElementById("eSynopsis").value.trim();
     const author = document.getElementById("ePenulis").value.trim();
     const category = KATEGORI[document.getElementById("eKategori").value];
     const total = Number(document.getElementById("eStok").value);
@@ -524,11 +528,12 @@ if (window.lucide) lucide.createIcons();
     tombol.disabled = true;
     try {
       await panggil("/api/admin/books/" + bukuDiubah.id, kirimJson({
-        title: title,
-        author: author,
-        category: category,
-        isbn: cekIsbn.nilai,
-        total: total
+          title: title,
+          author: author,
+          category: category,
+          isbn: cekIsbn.nilai,
+          total: total,
+          synopsis: synopsis
       }));
 
       let galatSampul = "";
@@ -570,3 +575,31 @@ if (window.lucide) lucide.createIcons();
   bacaUrl();
   muat();
 })();
+
+
+function setupSynopsisCounter(textareaId) {
+    const textarea = document.getElementById(textareaId);
+
+    if (!textarea) return;
+
+    const counter = document.createElement("small");
+    counter.className = "muted synopsis-counter";
+
+    textarea.insertAdjacentElement("afterend", counter);
+
+    function updateCounter() {
+        const total = textarea.value.length;
+
+        counter.textContent = `${total.toLocaleString("id-ID")} / 10.000 karakter`;
+
+        counter.style.color = total >= 10000
+            ? "#dc2626"
+            : "#94a3b8";
+    }
+
+    textarea.addEventListener("input", updateCounter);
+    updateCounter();
+}
+
+setupSynopsisCounter("bSynopsis");
+setupSynopsisCounter("eSynopsis");

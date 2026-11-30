@@ -953,6 +953,13 @@
       return book.category.toLowerCase() === currentHomeCategory.toLowerCase();
     });
 
+    // Perbarui informasi jumlah koleksi
+    const meta = document.getElementById("home-books-meta");
+
+    if (meta) {
+        meta.textContent = `${filtered.length} koleksi buku`;
+    }
+
     const existingPager = document.getElementById("home-books-pagination");
     if (existingPager) existingPager.remove();
 
