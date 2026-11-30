@@ -14,25 +14,41 @@ class Stats:
         week_ago = ref - timedelta(days=7)
 
         with cursor() as cur:
-            # buku: jumlah judul dan eksemplar yang sudah ada sampai tanggal acuan
+            # 1. Buku yang sudah terdaftar sampai tanggal acuan `ref`
             cur.execute(
-                "SELECT COUNT(*) AS titles, COALESCE(SUM(stock), 0) AS available "
+                "SELECT COUNT(*) AS titles, COALESCE(SUM(stock), 0) AS current_stock "
                 "FROM buku WHERE DATE(created_at) <= %s",
                 (ref,),
             )
             books = cur.fetchone()
 
-            # peminjaman saat ini: sedang dipinjam, menunggu konfirmasi, terlambat
+            # 2. Status peminjaman & penyesuaian stok tepat pada tanggal acuan `ref`
             cur.execute(
-                "SELECT COALESCE(SUM(status = 'borrowed'), 0) AS borrowed, "
-                "COALESCE(SUM(status = 'pending'), 0) AS pending, "
-                "COALESCE(SUM(status = 'borrowed' AND due_date < %s), 0) AS overdue "
-                "FROM peminjaman",
-                (ref,),
+                "SELECT "
+                "COALESCE(SUM(p.status IN ('borrowed', 'returned') "
+                "  AND DATE(p.confirmed_at) <= %s "
+                "  AND (p.returned_at IS NULL OR DATE(p.returned_at) > %s)), 0) AS borrowed, "
+                "COALESCE(SUM(p.status = 'pending' "
+                "  AND DATE(p.borrowed_at) <= %s), 0) AS pending, "
+                "COALESCE(SUM(p.status IN ('borrowed', 'returned') "
+                "  AND DATE(p.confirmed_at) <= %s "
+                "  AND (p.returned_at IS NULL OR DATE(p.returned_at) > %s) "
+                "  AND p.due_date < %s), 0) AS overdue, "
+                "COALESCE(SUM(DATE(b.created_at) <= %s AND ("
+                "  (p.status = 'borrowed' AND DATE(p.confirmed_at) > %s) "
+                "  OR (p.status = 'pending' AND DATE(p.borrowed_at) > %s)"
+                ")), 0) AS held_after_ref, "
+                "COALESCE(SUM(DATE(b.created_at) <= %s "
+                "  AND p.status = 'returned' "
+                "  AND DATE(p.confirmed_at) <= %s "
+                "  AND DATE(p.returned_at) > %s), 0) AS returned_after_ref "
+                "FROM peminjaman p "
+                "JOIN buku b ON b.id = p.book_id",
+                (ref, ref, ref, ref, ref, ref, ref, ref, ref, ref, ref, ref),
             )
             loans = cur.fetchone()
 
-            # anggota: total yang sudah terdaftar sampai tanggal acuan, dan yang mendaftar di bulan acuan
+            # 3. Anggota: total yang sudah terdaftar sampai tanggal acuan, dan yang mendaftar di bulan acuan
             cur.execute(
                 "SELECT COUNT(*) AS total, "
                 "COALESCE(SUM(YEAR(created_at) = YEAR(%s) AND MONTH(created_at) = MONTH(%s)), 0) "
@@ -42,7 +58,7 @@ class Stats:
             )
             members = cur.fetchone()
 
-            # jumlah pinjaman dikonfirmasi per hari, dari 7 hari sebelum acuan sampai acuan
+            # 4. Jumlah pinjaman dikonfirmasi per hari, dari 7 hari sebelum acuan sampai acuan
             cur.execute(
                 "SELECT DATE(confirmed_at) AS day, COUNT(*) AS total FROM peminjaman "
                 "WHERE status IN ('borrowed', 'returned') "
@@ -52,7 +68,7 @@ class Stats:
             )
             per_day = {row["day"]: row["total"] for row in cur.fetchall()}
 
-            # jumlah pengunjung per hari
+            # 5. Jumlah pengunjung per hari
             cur.execute(
                 "SELECT DATE(visit_date) AS day, COUNT(*) AS total FROM kunjungan "
                 "WHERE DATE(visit_date) BETWEEN %s AND %s "
@@ -61,7 +77,7 @@ class Stats:
             )
             visits_day = {row["day"]: row["total"] for row in cur.fetchall()}
 
-            # buku yang dikembalikan pada tanggal acuan
+            # 6. Buku yang dikembalikan pada tanggal acuan
             cur.execute(
                 "SELECT COUNT(*) AS total FROM peminjaman "
                 "WHERE status = 'returned' AND DATE(returned_at) = %s",
@@ -69,33 +85,35 @@ class Stats:
             )
             returned_today = cur.fetchone()["total"]
 
-            # anggota paling aktif meminjam di bulan tanggal acuan
+            # 7. Anggota paling aktif meminjam di bulan tanggal acuan (sampai tanggal acuan)
             cur.execute(
                 "SELECT u.id, u.full_name, u.program_study, COUNT(*) AS total "
                 "FROM peminjaman p JOIN `user` u ON u.id = p.user_id "
                 "WHERE p.status IN ('borrowed', 'returned') "
                 "AND YEAR(p.confirmed_at) = YEAR(%s) AND MONTH(p.confirmed_at) = MONTH(%s) "
+                "AND DATE(p.confirmed_at) <= %s "
                 "GROUP BY u.id, u.full_name, u.program_study "
                 "ORDER BY total DESC, u.id "
                 "LIMIT %s",
-                (ref, ref, TOP_BORROWERS),
+                (ref, ref, ref, TOP_BORROWERS),
             )
             top_rows = cur.fetchall()
 
-            # pengunjung paling aktif pada bulan tanggal acuan
+            # 8. Pengunjung paling aktif pada bulan tanggal acuan (sampai tanggal acuan)
             cur.execute(
                 "SELECT u.id, u.full_name, u.program_study, COUNT(*) AS total "
                 "FROM kunjungan k JOIN `user` u ON u.id = k.user_id "
                 "WHERE k.user_id IS NOT NULL "
                 "AND YEAR(k.visit_date) = YEAR(%s) AND MONTH(k.visit_date) = MONTH(%s) "
+                "AND DATE(k.visit_date) <= %s "
                 "GROUP BY u.id, u.full_name, u.program_study "
                 "ORDER BY total DESC, u.id "
                 "LIMIT %s",
-                (ref, ref, TOP_BORROWERS),
+                (ref, ref, ref, TOP_BORROWERS),
             )
             top_visit_rows = cur.fetchall()
 
-            # transaksi terbaru (termasuk yang masih menunggu konfirmasi)
+            # 9. Transaksi terbaru sampai tanggal acuan
             cur.execute(
                 "SELECT p.id, p.status, p.borrowed_at, p.confirmed_at, p.due_date, "
                 "b.title, u.full_name, u.program_study "
@@ -103,19 +121,27 @@ class Stats:
                 "JOIN buku b ON b.id = p.book_id "
                 "JOIN `user` u ON u.id = p.user_id "
                 "WHERE p.status IN ('pending', 'borrowed', 'returned') "
+                "AND DATE(p.borrowed_at) <= %s "
                 "ORDER BY p.borrowed_at DESC, p.id DESC "
                 "LIMIT %s",
-                (RECENT_LOANS,),
+                (ref, RECENT_LOANS),
             )
             recent_rows = cur.fetchall()
 
             cur.execute(
                 "SELECT COUNT(*) AS total FROM peminjaman "
-                "WHERE status IN ('pending', 'borrowed', 'returned')"
+                "WHERE status IN ('pending', 'borrowed', 'returned') "
+                "AND DATE(borrowed_at) <= %s",
+                (ref,),
             )
             recent_total = cur.fetchone()["total"]
 
-        available = int(books["available"])
+        available = max(
+            0,
+            int(books["current_stock"])
+            + int(loans["held_after_ref"])
+            - int(loans["returned_after_ref"]),
+        )
         borrowed = int(loans["borrowed"])
         pending = int(loans["pending"])
 

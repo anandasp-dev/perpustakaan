@@ -1,4 +1,4 @@
-//ANGGOTA — halaman admin, tersambung ke database lewat /api/admin/members
+// ANGGOTA — halaman admin, tersambung ke database lewat /api/admin/members
 if (window.lucide) lucide.createIcons();
 
 (function () {
@@ -39,7 +39,7 @@ if (window.lucide) lucide.createIcons();
     });
   }
 
-  function tgl(teks) {                      // "2026-11-22" -> "22 Nov 2026"
+  function tgl(teks) {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(teks || ""));
     return m ? m[3] + " " + BULAN[Number(m[2]) - 1] + " " + m[1] : "";
   }
@@ -107,24 +107,23 @@ if (window.lucide) lucide.createIcons();
   const pilihStatus = document.getElementById("statusFilter");
   const pilihUrut = document.getElementById("sortFilter");
   const pager = document.querySelector(".table-foot .pager");
-  const tombolSebelum = pager.querySelectorAll("button")[0];
-  const tombolBerikut = pager.querySelectorAll("button")[1];
-  const pilPager = pager.querySelector(".pill");
+  const tombolSebelum = pager ? pager.querySelectorAll("button")[0] : null;
+  const tombolBerikut = pager ? pager.querySelectorAll("button")[1] : null;
+  const pilPager = pager ? pager.querySelector(".pill") : null;
 
-  pilihStatus.removeAttribute("onchange");
+  if (pilihStatus) pilihStatus.removeAttribute("onchange");
 
   const state = { q: "", status: "all", sort: "recent", page: 1 };
   let daftar = [];
   let daftarTerlambat = [];
   let timerCari = null;
 
-  // ---------------- alamat (?q=...&status=...&sort=...&hal=...) ----------------
   function setKontrol() {
-    inputCari.value = state.q;
-    pilihStatus.value = state.status;
-    pilihUrut.value = state.sort;
-    if (!pilihStatus.value) { pilihStatus.value = "all"; state.status = "all"; }
-    if (!pilihUrut.value) { pilihUrut.value = "recent"; state.sort = "recent"; }
+    if (inputCari) inputCari.value = state.q;
+    if (pilihStatus) pilihStatus.value = state.status;
+    if (pilihUrut) pilihUrut.value = state.sort;
+    if (pilihStatus && !pilihStatus.value) { pilihStatus.value = "all"; state.status = "all"; }
+    if (pilihUrut && !pilihUrut.value) { pilihUrut.value = "recent"; state.sort = "recent"; }
   }
 
   function bacaUrl() {
@@ -148,7 +147,6 @@ if (window.lucide) lucide.createIcons();
     window.history.replaceState(null, "", window.location.pathname + (qs ? "?" + qs : ""));
   }
 
-  // ---------------- menggambar tabel ----------------
   function badgeStatus(status) {
     if (status === "suspended") {
       return '<span class="status status-suspended">Tidak Aktif</span>';
@@ -172,6 +170,7 @@ if (window.lucide) lucide.createIcons();
   }
 
   function nonaktifkanTombol(tombol, mati) {
+    if (!tombol) return;
     tombol.disabled = mati;
     tombol.style.opacity = mati ? "0.5" : "";
     tombol.style.cursor = mati ? "not-allowed" : "";
@@ -197,6 +196,7 @@ if (window.lucide) lucide.createIcons();
   }
 
   function gambarTabel(data) {
+    if (!badan) return;
     const rows = data.members;
     badan.innerHTML = rows.length === 0
       ? '<tr><td colspan="8" class="muted" style="text-align:center;padding:24px;">Tidak ada anggota yang cocok.</td></tr>'
@@ -206,30 +206,36 @@ if (window.lucide) lucide.createIcons();
     const awal = rows.length ? (data.page - 1) * data.per_page + 1 : 0;
     const akhir = rows.length ? awal + rows.length - 1 : 0;
     const sekarang = new Date();
-    isi(document.querySelector(".section-sub"),
-      "Total pinjaman dan aktivitas login/kunjungan sampai " + tgl(sekarang.getFullYear() + "-" +
+    
+    const elSub = document.querySelector(".section-sub");
+    if (elSub) {
+      isi(elSub, "Total pinjaman dan aktivitas login/kunjungan sampai " + tgl(sekarang.getFullYear() + "-" +
         String(sekarang.getMonth() + 1).padStart(2, "0") + "-" + String(sekarang.getDate()).padStart(2, "0")) +
-      " \u2022 Diurutkan berdasarkan " + URUTAN[state.sort]);
-    isi(document.querySelector(".table-foot > .muted"),
-      "Menampilkan " + awal + "-" + akhir + " dari " + angka(data.total) + " anggota \u2022 " +
-      data.per_page + " anggota per halaman");
-    isi(pilPager, data.page + " / " + data.pages);
+        " \u2022 Diurutkan berdasarkan " + URUTAN[state.sort]);
+    }
+    
+    const elFoot = document.querySelector(".table-foot > .muted");
+    if (elFoot) {
+      isi(elFoot, "Menampilkan " + awal + "-" + akhir + " dari " + angka(data.total) + " anggota \u2022 " +
+        data.per_page + " anggota per halaman");
+    }
+    if (pilPager) isi(pilPager, data.page + " / " + data.pages);
     nonaktifkanTombol(tombolSebelum, data.page <= 1);
     nonaktifkanTombol(tombolBerikut, data.page >= data.pages);
   }
 
-  // ---------------- mengambil data ----------------
   async function muatTerlambat() {
     try {
       const data = await panggil("/api/admin/loans?status=overdue&page=1");
       daftarTerlambat = data.loans || [];
       const jumlah = data.total || 0;
-      isi(document.getElementById("overdueMeta"),
-        jumlah > 0
-          ? jumlah + " pinjaman terlambat perlu ditangani hari ini."
-          : "Tidak ada pinjaman terlambat hari ini.");
+      const elMeta = document.getElementById("overdueMeta");
+      if (elMeta) {
+        isi(elMeta, jumlah > 0 ? jumlah + " pinjaman terlambat perlu ditangani hari ini." : "Tidak ada pinjaman terlambat hari ini.");
+      }
     } catch (e) {
-      isi(document.getElementById("overdueMeta"), "Tidak dapat memuat status pinjaman terlambat.");
+      const elMeta = document.getElementById("overdueMeta");
+      if (elMeta) isi(elMeta, "Tidak dapat memuat status pinjaman terlambat.");
     }
   }
 
@@ -238,7 +244,7 @@ if (window.lucide) lucide.createIcons();
     if (state.q) params.set("q", state.q);
     try {
       const data = await panggil("/api/admin/members?" + params.toString());
-      if (data.page > data.pages) {
+      if (data.page > data.pages && data.pages > 0) {
         state.page = data.pages;
         simpanUrl();
         return muat();
@@ -253,35 +259,40 @@ if (window.lucide) lucide.createIcons();
     }
   }
 
-  // ---------------- cari, urutan, halaman ----------------
-  function terapkanFilter() {
-    state.q = inputCari.value.trim();
-    state.status = pilihStatus.value;
-    state.sort = pilihUrut.value;
-    state.page = 1;
-    simpanUrl();
-    muat();
+  if (formCari && inputCari) {
+    function terapkanFilter() {
+      state.q = inputCari.value.trim();
+      state.status = pilihStatus ? pilihStatus.value : "all";
+      state.sort = pilihUrut ? pilihUrut.value : "recent";
+      state.page = 1;
+      simpanUrl();
+      muat();
+    }
+    formCari.addEventListener("submit", function (e) { e.preventDefault(); terapkanFilter(); });
+    inputCari.addEventListener("input", function () {
+      clearTimeout(timerCari);
+      timerCari = setTimeout(terapkanFilter, 300);
+    });
+    if (pilihStatus) pilihStatus.addEventListener("change", terapkanFilter);
+    if (pilihUrut) pilihUrut.addEventListener("change", terapkanFilter);
   }
-  formCari.addEventListener("submit", function (e) { e.preventDefault(); terapkanFilter(); });
-  inputCari.addEventListener("input", function () {
-    clearTimeout(timerCari);
-    timerCari = setTimeout(terapkanFilter, 300);
-  });
-  pilihStatus.addEventListener("change", terapkanFilter);
-  pilihUrut.addEventListener("change", terapkanFilter);
 
-  tombolSebelum.addEventListener("click", function () {
-    if (state.page > 1) { state.page--; simpanUrl(); muat(); }
-  });
-  tombolBerikut.addEventListener("click", function () {
-    if (!tombolBerikut.disabled) { state.page++; simpanUrl(); muat(); }
-  });
+  if (tombolSebelum) {
+    tombolSebelum.addEventListener("click", function () {
+      if (state.page > 1) { state.page--; simpanUrl(); muat(); }
+    });
+  }
+  if (tombolBerikut) {
+    tombolBerikut.addEventListener("click", function () {
+      if (!tombolBerikut.disabled) { state.page++; simpanUrl(); muat(); }
+    });
+  }
 
   // ---------------- jendela (modal) ----------------
   const modalTambah = document.getElementById("memberModal");
   const modalUbah = document.getElementById("editModal");
   const modalHapus = document.getElementById("deleteModal");
-  const formTambah = modalTambah.querySelector("form");
+  const formTambah = modalTambah ? modalTambah.querySelector("form") : null;
   const formUbah = document.getElementById("editForm");
   const formHapus = document.getElementById("deleteForm");
 
@@ -309,10 +320,11 @@ if (window.lucide) lucide.createIcons();
     if (window.lucide) lucide.createIcons();
   }
 
-  function buka(modal) { modal.classList.add("show"); }
-  function tutup(modal) { modal.classList.remove("show"); }
+  function buka(modal) { if (modal) modal.classList.add("show"); }
+  function tutup(modal) { if (modal) modal.classList.remove("show"); }
 
   [modalTambah, modalUbah, modalHapus, modalWa].forEach(function (modal) {
+    if (!modal) return;
     modal.querySelectorAll("[data-close], #closeModal, #cancelModal").forEach(function (t) {
       t.addEventListener("click", function () { tutup(modal); });
     });
@@ -325,18 +337,18 @@ if (window.lucide) lucide.createIcons();
   window._anggotaEscKey = function (e) {
     if (e.key !== "Escape") return;
     [modalTambah, modalUbah, modalHapus, modalWa].forEach(function (m) {
-      if (document.body.contains(m)) tutup(m);
+      if (m && document.body.contains(m)) tutup(m);
     });
   };
   document.addEventListener("keydown", window._anggotaEscKey);
 
-  // tombol "Tinjau peminjaman terlambat" -> buka daftar kirim WhatsApp
   const btnOverdue = document.getElementById("btnReviewOverdue");
   if (btnOverdue) {
     btnOverdue.addEventListener("click", async function (e) {
       e.preventDefault();
       await muatTerlambat();
       const isiModal = document.getElementById("waModalBody");
+      if (!isiModal) return;
       if (daftarTerlambat.length === 0) {
         isiModal.innerHTML = '<p class="muted" style="text-align:center;padding:24px 0;">Tidak ada peminjaman yang terlambat saat ini.</p>';
       } else {
@@ -365,10 +377,10 @@ if (window.lucide) lucide.createIcons();
     });
   }
 
-  // tombol mata di kolom kata sandi
   document.querySelectorAll(".toggle-pw").forEach(function (tombol) {
     tombol.addEventListener("click", function () {
       const input = tombol.closest(".pw").querySelector("input");
+      if (!input) return;
       const tampil = input.type === "password";
       input.type = tampil ? "text" : "password";
       tombol.innerHTML = '<i data-lucide="' + (tampil ? "eye" : "eye-off") + '"></i>';
@@ -376,7 +388,6 @@ if (window.lucide) lucide.createIcons();
     });
   });
 
-  // kolom NPM, Nomor HP, dan Program Studi ditambahkan lewat JS
   function buatBarisNpmHp(kunci, npmHanyaBaca) {
     const baris = document.createElement("div");
     baris.className = "field-row";
@@ -405,202 +416,266 @@ if (window.lucide) lucide.createIcons();
     return wrap;
   }
 
-  const barisTambahNpmHp = buatBarisNpmHp("n", false);
-  document.getElementById("password").closest(".field-row").before(barisTambahNpmHp);
-  if (!document.getElementById("nProdi")) {
-    barisTambahNpmHp.after(buatFieldProdi("n", true));
+  const pwEl = document.getElementById("password");
+  if (pwEl && pwEl.closest(".field-row")) {
+    const barisTambahNpmHp = buatBarisNpmHp("n", false);
+    pwEl.closest(".field-row").before(barisTambahNpmHp);
+    if (!document.getElementById("nProdi")) {
+      barisTambahNpmHp.after(buatFieldProdi("n", true));
+    }
   }
 
-  const barisUbahNpmHp = buatBarisNpmHp("e", true);
-  document.getElementById("editEmail").closest(".field").after(barisUbahNpmHp);
-  if (!document.getElementById("eProdi")) {
-    barisUbahNpmHp.after(buatFieldProdi("e", false));
+  const editEmailEl = document.getElementById("editEmail");
+  if (editEmailEl && editEmailEl.closest(".field")) {
+    const barisUbahNpmHp = buatBarisNpmHp("e", true);
+    editEmailEl.closest(".field").after(barisUbahNpmHp);
+    if (!document.getElementById("eProdi")) {
+      barisUbahNpmHp.after(buatFieldProdi("e", false));
+    }
   }
 
   ["nNpm", "nHp", "eHp"].forEach(function (id) {
-    document.getElementById(id).addEventListener("input", function (e) {
-      e.target.value = e.target.value.replace(/\D/g, "");
-    });
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("input", function (e) {
+        e.target.value = e.target.value.replace(/\D/g, "");
+      });
+    }
   });
 
   // ---------------- tambah anggota ----------------
-  document.getElementById("openModal").addEventListener("click", function () {
-    formTambah.reset();
-    ["password", "password2"].forEach(function (id) { document.getElementById(id).type = "password"; });
-    const statusTambah = document.getElementById("statusAnggota");
-    statusTambah.value = "active";
-    statusTambah.disabled = false;
-    document.getElementById("totalPinjam").closest(".field-row").style.display = "none";
-    document.getElementById("kunjunganTerakhir").closest(".field").style.display = "none";
-    buka(modalTambah);
-  });
+  const btnOpenModal = document.getElementById("openModal");
+  if (btnOpenModal && modalTambah && formTambah) {
+    btnOpenModal.addEventListener("click", function () {
+      formTambah.reset();
+      ["password", "password2"].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.type = "password";
+      });
+      const statusTambah = document.getElementById("statusAnggota");
+      if (statusTambah) {
+        statusTambah.value = "active";
+        statusTambah.disabled = false;
+      }
+      const totalPinjamRow = document.getElementById("totalPinjam");
+      if (totalPinjamRow && totalPinjamRow.closest(".field-row")) {
+        totalPinjamRow.closest(".field-row").style.display = "none";
+      }
+      const kunjTerakhir = document.getElementById("kunjunganTerakhir");
+      if (kunjTerakhir && kunjTerakhir.closest(".field")) {
+        kunjTerakhir.closest(".field").style.display = "none";
+      }
+      buka(modalTambah);
+    });
 
-  formTambah.addEventListener("submit", async function (e) {
-    e.preventDefault();
-    const nama = document.getElementById("nama").value.trim();
-    const npm = document.getElementById("nNpm").value.trim();
-    const email = document.getElementById("email").value.trim();
-    const phone = document.getElementById("nHp").value.trim();
-    const prodi = (document.getElementById("nProdi") || {}).value || "";
-    const password = document.getElementById("password").value;
-    const password2 = document.getElementById("password2").value;
+    formTambah.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      
+      const namaEl = formTambah.querySelector('#nama') || document.getElementById("nama");
+      const npmEl = document.getElementById("nNpm");
+      const emailEl = formTambah.querySelector('#email') || document.getElementById("email");
+      const phoneEl = document.getElementById("nHp");
+      const prodiEl = document.getElementById("nProdi");
+      const passEl = document.getElementById("password");
+      const pass2El = document.getElementById("password2");
 
-    if (nama.length < 3) {
-      toast("Nama lengkap minimal 3 karakter.", true);
-      return;
-    }
-    if (!NPM_RE.test(npm)) {
-      toast("NPM harus 12 digit angka.", true);
-      return;
-    }
-    if (phone && !PHONE_RE.test(phone)) {
-      toast("Nomor HP harus diawali 08 dan 10-13 digit angka.", true);
-      return;
-    }
-    if (!prodi) {
-      toast("Pilih program studi anggota.", true);
-      return;
-    }
-    if (password.length < 8) {
-      toast("Kata sandi minimal 8 karakter.", true);
-      return;
-    }
-    if (password !== password2) {
-      toast("Konfirmasi kata sandi tidak cocok.", true);
-      return;
-    }
+      const nama = namaEl ? namaEl.value.trim() : "";
+      const npm = npmEl ? npmEl.value.trim() : "";
+      const email = emailEl ? emailEl.value.trim() : "";
+      const phone = phoneEl ? phoneEl.value.trim() : "";
+      const prodi = prodiEl ? prodiEl.value : "";
+      const password = passEl ? passEl.value : "";
+      const password2 = pass2El ? pass2El.value : "";
 
-    const tombol = formTambah.querySelector('button[type="submit"]');
-    tombol.disabled = true;
-    try {
-      const data = await panggil("/api/admin/members", kirimJson({
-        name: nama,
-        npm: npm,
-        email: email,
-        phone: phone,
-        program_study: prodi,
-        status: document.getElementById("statusAnggota").value,
-        password: password
-      }));
-      tutup(modalTambah);
-      toast(data.member.name + " ditambahkan sebagai " + data.member.code + ".");
-      state.q = npm;
-      state.status = "all";
-      state.page = 1;
-      setKontrol();
-      simpanUrl();
-      await muat();
-    } catch (galat) {
-      toast(galat.message, true);
-    } finally {
-      tombol.disabled = false;
-    }
-  });
+      if (nama.length < 3) {
+        toast("Nama lengkap minimal 3 karakter.", true);
+        if (namaEl) namaEl.focus();
+        return;
+      }
+      if (!NPM_RE.test(npm)) {
+        toast("NPM harus 12 digit angka.", true);
+        if (npmEl) npmEl.focus();
+        return;
+      }
+      if (phone && !PHONE_RE.test(phone)) {
+        toast("Nomor HP harus diawali 08 dan 10-13 digit angka.", true);
+        return;
+      }
+      if (!prodi) {
+        toast("Pilih program studi anggota.", true);
+        return;
+      }
+      if (password.length < 8) {
+        toast("Kata sandi minimal 8 karakter.", true);
+        return;
+      }
+      if (password !== password2) {
+        toast("Konfirmasi kata sandi tidak cocok.", true);
+        return;
+      }
+
+      const tombol = formTambah.querySelector('button[type="submit"]');
+      if (tombol) tombol.disabled = true;
+      try {
+        const data = await panggil("/api/admin/members", kirimJson({
+          name: nama,
+          npm: npm,
+          email: email,
+          phone: phone,
+          program_study: prodi,
+          status: document.getElementById("statusAnggota") ? document.getElementById("statusAnggota").value : "active",
+          password: password
+        }));
+        tutup(modalTambah);
+        toast((data.member && data.member.name ? data.member.name : "Anggota") + " berhasil ditambahkan.");
+        state.q = npm;
+        state.status = "all";
+        state.page = 1;
+        setKontrol();
+        simpanUrl();
+        await muat();
+      } catch (galat) {
+        toast(galat.message, true);
+      } finally {
+        if (tombol) tombol.disabled = false;
+      }
+    });
+  }
 
   // ---------------- ubah dan hapus ----------------
   let idDiubah = null;
 
-  badan.addEventListener("click", function (e) {
-    const tombol = e.target.closest("button[data-aksi]");
-    if (!tombol) return;
-    const m = daftar.find(function (x) { return x.id === Number(tombol.closest("tr").dataset.id); });
-    if (!m) return;
+  if (badan) {
+    badan.addEventListener("click", function (e) {
+      const tombol = e.target.closest("button[data-aksi]");
+      if (!tombol) return;
+      const tr = tombol.closest("tr");
+      if (!tr) return;
+      const m = daftar.find(function (x) { return x.id === Number(tr.dataset.id); });
+      if (!m) return;
 
-    if (tombol.dataset.aksi === "edit") {
-      idDiubah = m.id;
-      document.getElementById("editSub").textContent = m.code + " \u2022 " + m.name;
-      document.getElementById("editId").value = m.code;
-      document.getElementById("editNama").value = m.name;
-      document.getElementById("editEmail").value = m.email;
-      document.getElementById("eNpm").value = m.npm || "";
-      document.getElementById("eHp").value = m.phone || "";
+      if (tombol.dataset.aksi === "edit") {
+        idDiubah = m.id;
+        const elSub = document.getElementById("editSub");
+        if (elSub) elSub.textContent = m.code + " \u2022 " + m.name;
+        const elId = document.getElementById("editId");
+        if (elId) elId.value = m.code;
+        const elNama = document.getElementById("editNama");
+        if (elNama) elNama.value = m.name;
+        const elEmail = document.getElementById("editEmail");
+        if (elEmail) elEmail.value = m.email;
+        const elNpm = document.getElementById("eNpm");
+        if (elNpm) elNpm.value = m.npm || "";
+        const elHp = document.getElementById("eHp");
+        if (elHp) elHp.value = m.phone || "";
 
-      const elProdi = document.getElementById("eProdi");
-      if (elProdi) {
-        const nilaiProdi = m.program_study || "";
-        if (nilaiProdi && !Array.from(elProdi.options).some(function (o) { return o.value === nilaiProdi; })) {
-          const opt = document.createElement("option");
-          opt.value = nilaiProdi;
-          opt.textContent = nilaiProdi;
-          elProdi.appendChild(opt);
+        const elProdi = document.getElementById("eProdi");
+        if (elProdi) {
+          const nilaiProdi = m.program_study || "";
+          if (nilaiProdi && !Array.from(elProdi.options).some(function (o) { return o.value === nilaiProdi; })) {
+            const opt = document.createElement("option");
+            opt.value = nilaiProdi;
+            opt.textContent = nilaiProdi;
+            elProdi.appendChild(opt);
+          }
+          elProdi.value = nilaiProdi;
         }
-        elProdi.value = nilaiProdi;
+
+        const status = document.getElementById("editStatus");
+        if (status) {
+          status.value = m.status === "suspended" ? "suspended" : "active";
+          status.disabled = false;
+        }
+        [["editPinjam", m.loans_total], ["editKunjungan", m.visits_total]].forEach(function (p) {
+          const el = document.getElementById(p[0]);
+          if (el) {
+            el.value = p[1];
+            el.readOnly = true;
+          }
+        });
+        const terakhir = document.getElementById("editTerakhir");
+        if (terakhir) {
+          terakhir.value = m.last_visit ? String(m.last_visit).slice(0, 10) : "";
+          terakhir.disabled = true;
+        }
+        buka(modalUbah);
+      } else {
+        const elDelId = document.getElementById("deleteId");
+        if (elDelId) elDelId.value = m.id;
+        const elDelSub = document.getElementById("deleteSub");
+        if (elDelSub) elDelSub.textContent = m.code + " \u2022 " + m.name;
+        buka(modalHapus);
+      }
+    });
+  }
+
+  if (formUbah) {
+    formUbah.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (!idDiubah) return;
+
+      const namaEl = document.getElementById("editNama");
+      const emailEl = document.getElementById("editEmail");
+      const phoneEl = document.getElementById("eHp");
+      const prodiEl = document.getElementById("eProdi");
+      const statusEl = document.getElementById("editStatus");
+
+      const nama = namaEl ? namaEl.value.trim() : "";
+      const email = emailEl ? emailEl.value.trim() : "";
+      const phone = phoneEl ? phoneEl.value.trim() : "";
+      const prodi = prodiEl ? prodiEl.value : "";
+
+      if (nama.length < 3) {
+        toast("Nama lengkap minimal 3 karakter.", true);
+        return;
+      }
+      if (phone && !PHONE_RE.test(phone)) {
+        toast("Nomor HP harus diawali 08 dan 10-13 digit angka.", true);
+        return;
       }
 
-      const status = document.getElementById("editStatus");
-      status.value = m.status === "suspended" ? "suspended" : "active";
-      status.disabled = false;
-      [["editPinjam", m.loans_total], ["editKunjungan", m.visits_total]].forEach(function (p) {
-        const el = document.getElementById(p[0]);
-        el.value = p[1];
-        el.readOnly = true;
-      });
-      const terakhir = document.getElementById("editTerakhir");
-      terakhir.value = m.last_visit ? String(m.last_visit).slice(0, 10) : "";
-      terakhir.disabled = true;
-      buka(modalUbah);
-    } else {
-      document.getElementById("deleteId").value = m.id;
-      document.getElementById("deleteSub").textContent = m.code + " \u2022 " + m.name;
-      buka(modalHapus);
-    }
-  });
+      const tombol = formUbah.querySelector('button[type="submit"]');
+      if (tombol) tombol.disabled = true;
+      try {
+        await panggil("/api/admin/members/" + idDiubah, kirimJson({
+          name: nama,
+          email: email,
+          phone: phone,
+          program_study: prodi,
+          status: statusEl ? statusEl.value : "active"
+        }));
+        tutup(modalUbah);
+        toast("Data anggota diperbarui.");
+        await muat();
+      } catch (galat) {
+        toast(galat.message, true);
+      } finally {
+        if (tombol) tombol.disabled = false;
+      }
+    });
+  }
 
-  formUbah.addEventListener("submit", async function (e) {
-    e.preventDefault();
-    if (!idDiubah) return;
-
-    const nama = document.getElementById("editNama").value.trim();
-    const email = document.getElementById("editEmail").value.trim();
-    const phone = document.getElementById("eHp").value.trim();
-    const prodi = (document.getElementById("eProdi") || {}).value || "";
-
-    if (nama.length < 3) {
-      toast("Nama lengkap minimal 3 karakter.", true);
-      return;
-    }
-    if (phone && !PHONE_RE.test(phone)) {
-      toast("Nomor HP harus diawali 08 dan 10-13 digit angka.", true);
-      return;
-    }
-
-    const tombol = formUbah.querySelector('button[type="submit"]');
-    tombol.disabled = true;
-    try {
-      await panggil("/api/admin/members/" + idDiubah, kirimJson({
-        name: nama,
-        email: email,
-        phone: phone,
-        program_study: prodi,
-        status: document.getElementById("editStatus").value
-      }));
-      tutup(modalUbah);
-      toast("Data anggota diperbarui.");
-      await muat();
-    } catch (galat) {
-      toast(galat.message, true);
-    } finally {
-      tombol.disabled = false;
-    }
-  });
-
-  formHapus.addEventListener("submit", async function (e) {
-    e.preventDefault();
-    const id = document.getElementById("deleteId").value;
-    const tombol = formHapus.querySelector('button[type="submit"]');
-    tombol.disabled = true;
-    try {
-      await panggil("/api/admin/members/" + id + "/delete", { method: "POST" });
-      tutup(modalHapus);
-      toast("Anggota dihapus.");
-      await muat();
-    } catch (galat) {
-      tutup(modalHapus);
-      toast(galat.message, true);
-    } finally {
-      tombol.disabled = false;
-    }
-  });
+  if (formHapus) {
+    formHapus.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const idEl = document.getElementById("deleteId");
+      if (!idEl) return;
+      const id = idEl.value;
+      const tombol = formHapus.querySelector('button[type="submit"]');
+      if (tombol) tombol.disabled = true;
+      try {
+        await panggil("/api/admin/members/" + id + "/delete", { method: "POST" });
+        tutup(modalHapus);
+        toast("Anggota berhasil dihapus.");
+        await muat();
+      } catch (galat) {
+        tutup(modalHapus);
+        toast(galat.message, true);
+      } finally {
+        if (tombol) tombol.disabled = false;
+      }
+    });
+  }
 
   // ---------------- mulai ----------------
   bacaUrl();

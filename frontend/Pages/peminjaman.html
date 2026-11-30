@@ -195,17 +195,12 @@
                 <div class="field-row">
                     <div class="field">
                         <label for="lPinjam">Tanggal Pinjam</label>
-                        <input type="date" id="lPinjam" name="tanggal_pinjam" required>
+                        <input type="text" id="lPinjam" name="tanggal_pinjam" readonly class="readonly" required>
                     </div>
                     <div class="field">
                         <label for="lTempo">Jatuh Tempo</label>
                         <input type="date" id="lTempo" name="jatuh_tempo" required>
                     </div>
-                </div>
-
-                <div class="field">
-                    <label for="lKembali">Tanggal Kembali</label>
-                    <input type="date" id="lKembali" name="tanggal_kembali">
                 </div>
 
             </div>
@@ -255,30 +250,27 @@
                 </div>
 
                 <div class="field-row">
-                    <div class="field">
+                    <div class="field" style="position: relative;">
                         <label for="elPeminjam">Peminjam</label>
-                        <input type="text" id="elPeminjam" name="peminjam" required>
+                        <input type="hidden" id="elPeminjamCode" name="member_code">
+                        <input type="text" id="elPeminjam" name="peminjam" autocomplete="off" required>
                     </div>
-                    <div class="field">
+                    <div class="field" style="position: relative;">
                         <label for="elBuku">Judul Buku</label>
-                        <input type="text" id="elBuku" name="judul_buku" required>
+                        <input type="hidden" id="elBukuCode" name="book_code">
+                        <input type="text" id="elBuku" name="judul_buku" autocomplete="off" required>
                     </div>
                 </div>
 
                 <div class="field-row">
                     <div class="field">
                         <label for="elPinjam">Tanggal Pinjam</label>
-                        <input type="date" id="elPinjam" name="tanggal_pinjam" required>
+                        <input type="text" id="elPinjam" name="tanggal_pinjam" readonly class="readonly" required>
                     </div>
                     <div class="field">
                         <label for="elTempo">Jatuh Tempo</label>
                         <input type="date" id="elTempo" name="jatuh_tempo" required>
                     </div>
-                </div>
-
-                <div class="field">
-                    <label for="elKembali">Tanggal Kembali</label>
-                    <input type="date" id="elKembali" name="tanggal_kembali">
                 </div>
 
             </div>
@@ -312,7 +304,8 @@
 
             <div class="modal-body">
                 <h3 class="m-title" id="dlQuestion">Hapus transaksi ini?</h3>
-                <p class="delete-text" id="dlText">Tindakan ini menghapus catatan peminjaman secara permanen dan tidak dapat dibatalkan.</p>
+                <p class="delete-text" id="dlText">Tindakan ini menghapus catatan peminjaman secara permanen dan tidak
+                    dapat dibatalkan.</p>
                 <div class="admin-summary">
                     <b id="dlNama">Peminjam</b>
                     <small id="dlMeta">Judul buku</small>

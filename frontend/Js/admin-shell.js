@@ -4,6 +4,7 @@
 
   const DEFAULT_PAGE = "home";
   const BRAND = "Keyto Perpustakaan";
+  const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
   const PAGES = {
     home:        { file: "/Pages/home",        title: "Home",         scripts: ["/Js/kalender.js", "/Js/script.js", "/Js/admin-dashboard.js"] },
@@ -24,6 +25,7 @@
   const sidebarBackdrop = document.getElementById("sidebarBackdrop");
   let currentLoad = 0;
   let currentProfile = null;
+  let pendingAvatarDataUrl = undefined; // undefined = tetap, null = hapus, string = foto baru
 
   const hasPage = (key) => Object.prototype.hasOwnProperty.call(PAGES, key);
 
@@ -72,15 +74,77 @@
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
+  function safeAvatarUrl(url) {
+    const raw = String(url || "").trim();
+    if (!raw) return "";
+    if (/^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=]+$/i.test(raw)) return raw;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (raw.charAt(0) === "/" && !raw.startsWith("//")) return raw;
+    return "";
+  }
+
+  function renderAvatarContainer(el, avatarUrl, initials) {
+    if (!el) return;
+    const src = safeAvatarUrl(avatarUrl);
+    if (src) {
+      el.innerHTML = "";
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = "Foto Profil";
+      el.appendChild(img);
+    } else {
+      el.textContent = initials;
+    }
+  }
+
+  function compressSquareImage(file, size) {
+    return new Promise(function (resolve, reject) {
+      if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+        reject(new Error("Format gambar harus JPG, PNG, atau WEBP."));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = function () { reject(new Error("Gagal membaca file gambar.")); };
+      reader.onload = function () {
+        const img = new Image();
+        img.onerror = function () { reject(new Error("File bukan gambar yang valid.")); };
+        img.onload = function () {
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const outMime = file.type === "image/png" ? "image/png" : "image/jpeg";
+          resolve(canvas.toDataURL(outMime, 0.85));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   function renderTopbarProfile(profile) {
     if (!profile) return;
     currentProfile = profile;
+    const initials = getInitials(profile.name);
+    const avatarUrl = profile.avatar || "";
+
     const avatar = document.getElementById("topbarAvatar");
     const nameEl = document.getElementById("topbarName");
     const roleEl = document.getElementById("topbarRole");
-    if (avatar) avatar.textContent = getInitials(profile.name);
+    renderAvatarContainer(avatar, avatarUrl, initials);
     if (nameEl) nameEl.textContent = profile.name || "Admin";
     if (roleEl) roleEl.textContent = profile.role === "admin" ? "Admin" : "Anggota";
+
+    renderAvatarContainer(document.querySelector(".admin-profile-av"), avatarUrl, initials);
+    renderAvatarContainer(document.getElementById("adminAvatarPreview"), avatarUrl, initials);
+    const removeBtn = document.getElementById("adminAvatarRemoveBtn");
+    if (removeBtn) removeBtn.hidden = !safeAvatarUrl(avatarUrl);
   }
 
   async function syncProfile() {
@@ -134,10 +198,13 @@
     }
   }
 
-  // Fallback jika tombol silang / Batal memakai event delegation di dalam #pageView
   document.addEventListener("click", function (e) {
     const overlay = e.target.closest(".modal-overlay");
     if (!overlay) return;
+    if (e.target === overlay) {
+      tutupModalOverlay(overlay);
+      return;
+    }
     const closeTrigger = e.target.closest("[data-close], .modal-close, .close-modal");
     const btn = e.target.closest("button");
     const isBatalBtn = btn && btn.type === "button" && /^batal$/i.test(btn.textContent.trim());
@@ -165,6 +232,209 @@
     attributes: true,
     attributeFilter: ["class", "style"]
   });
+
+  // ---------------- Modal Edit Profil Admin & Avatar Uploader ----------------
+  async function openAdminProfileModal() {
+    const modal = document.getElementById("adminProfileModal");
+    if (!modal) return;
+
+    const p = currentProfile || (await syncProfile()) || {};
+    pendingAvatarDataUrl = undefined;
+
+    const namaEl = document.getElementById("nama");
+    const npmEl = document.getElementById("npm");
+    const emailEl = document.getElementById("email");
+    const teleponEl = document.getElementById("telepon");
+    const prodiEl = document.getElementById("prodi");
+    const sandiLamaEl = document.getElementById("sandiLama");
+    const sandiBaruEl = document.getElementById("sandiBaru");
+    const sandiKonfEl = document.getElementById("sandiKonfirmasi");
+    const showPwEl = document.getElementById("showPassword");
+
+    if (namaEl) namaEl.value = p.name || "";
+    if (npmEl) {
+      npmEl.value = p.npm || "";
+      npmEl.readOnly = Boolean(p.npm);
+    }
+    if (emailEl) emailEl.value = p.email || "";
+    if (teleponEl) teleponEl.value = p.phone || "";
+    if (prodiEl) prodiEl.value = p.program_study || p.prodi || "";
+
+    if (sandiLamaEl) { sandiLamaEl.value = ""; sandiLamaEl.type = "password"; }
+    if (sandiBaruEl) { sandiBaruEl.value = ""; sandiBaruEl.type = "password"; }
+    if (sandiKonfEl) { sandiKonfEl.value = ""; sandiKonfEl.type = "password"; }
+    if (showPwEl) showPwEl.checked = false;
+
+    const initials = getInitials(p.name);
+    const avatarUrl = p.avatar || "";
+    renderAvatarContainer(document.getElementById("adminAvatarPreview"), avatarUrl, initials);
+    const removeBtn = document.getElementById("adminAvatarRemoveBtn");
+    if (removeBtn) removeBtn.hidden = !safeAvatarUrl(avatarUrl);
+
+    modal.classList.add("show");
+    modal.style.display = "flex";
+  }
+
+  window.openAdminProfileModal = openAdminProfileModal;
+
+  function initAdminProfileModalControls() {
+    const input = document.getElementById("adminAvatarInput");
+    const removeBtn = document.getElementById("adminAvatarRemoveBtn");
+    const preview = document.getElementById("adminAvatarPreview");
+    const form = document.getElementById("adminProfileForm");
+    const teleponEl = document.getElementById("telepon");
+    const showPwEl = document.getElementById("showPassword");
+
+    if (teleponEl) {
+      teleponEl.addEventListener("input", function () {
+        teleponEl.value = teleponEl.value.replace(/\D/g, "");
+      });
+    }
+
+    if (showPwEl) {
+      showPwEl.addEventListener("change", function () {
+        const tipe = showPwEl.checked ? "text" : "password";
+        ["sandiLama", "sandiBaru", "sandiKonfirmasi"].forEach(function (id) {
+          const el = document.getElementById(id);
+          if (el) el.type = tipe;
+        });
+      });
+    }
+
+    if (input) {
+      input.addEventListener("change", async function () {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressSquareImage(file, 360);
+          pendingAvatarDataUrl = dataUrl;
+          const namaVal = (document.getElementById("nama") || {}).value;
+          renderAvatarContainer(preview, dataUrl, getInitials(namaVal));
+          if (removeBtn) removeBtn.hidden = false;
+        } catch (err) {
+          toastShell(err.message || "Gagal memproses foto profil.", true);
+        } finally {
+          input.value = "";
+        }
+      });
+    }
+
+    if (removeBtn) {
+      removeBtn.addEventListener("click", function () {
+        pendingAvatarDataUrl = null;
+        const namaVal = (document.getElementById("nama") || {}).value || (currentProfile && currentProfile.name) || "Admin";
+        renderAvatarContainer(preview, "", getInitials(namaVal));
+        removeBtn.hidden = true;
+      });
+    }
+
+    if (form) {
+      form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+
+        const namaVal = (document.getElementById("nama") || {}).value.trim();
+        const emailVal = (document.getElementById("email") || {}).value.trim();
+        const teleponVal = (document.getElementById("telepon") || {}).value.trim();
+        const prodiVal = (document.getElementById("prodi") || {}).value.trim();
+
+        const sandiLama = (document.getElementById("sandiLama") || {}).value || "";
+        const sandiBaru = (document.getElementById("sandiBaru") || {}).value || "";
+        const sandiKonf = (document.getElementById("sandiKonfirmasi") || {}).value || "";
+
+        if (namaVal.length < 3) {
+          toastShell("Nama lengkap minimal 3 karakter.", true);
+          return;
+        }
+        if (teleponVal && !/^08[0-9]{8,11}$/.test(teleponVal)) {
+          toastShell("Nomor telepon harus diawali 08 dan terdiri dari 10-13 digit.", true);
+          return;
+        }
+
+        const inginUbahSandi = Boolean(sandiLama || sandiBaru || sandiKonf);
+        if (inginUbahSandi) {
+          if (!sandiLama || !sandiBaru || !sandiKonf) {
+            toastShell("Lengkapi ketiga kolom kata sandi untuk mengganti password.", true);
+            return;
+          }
+          if (sandiBaru.length < 8) {
+            toastShell("Kata sandi baru minimal 8 karakter.", true);
+            return;
+          }
+          if (sandiBaru !== sandiKonf) {
+            toastShell("Konfirmasi kata sandi baru tidak cocok.", true);
+            return;
+          }
+        }
+
+        const payload = {
+          name: namaVal,
+          email: emailVal,
+          phone: teleponVal,
+          program_study: prodiVal
+        };
+        if (pendingAvatarDataUrl === null) {
+          payload.remove_avatar = true;
+        } else if (typeof pendingAvatarDataUrl === "string") {
+          payload.avatar = pendingAvatarDataUrl;
+        }
+
+        const submitBtn = form.querySelector("button[type='submit']");
+        if (submitBtn) submitBtn.disabled = true;
+
+        try {
+          const res = await fetch("/api/profile", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (res.status === 401) {
+            window.location.href = "/index";
+            return;
+          }
+          const body = await res.json().catch(function () { return {}; });
+          if (!res.ok) {
+            toastShell(body.message || "Gagal memperbarui profil.", true);
+            return;
+          }
+
+          if (inginUbahSandi) {
+            const pwRes = await fetch("/api/profile/password", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                current_password: sandiLama,
+                new_password: sandiBaru
+              })
+            });
+            const pwBody = await pwRes.json().catch(function () { return {}; });
+            if (!pwRes.ok) {
+              if (body.profile) {
+                renderTopbarProfile(body.profile);
+                window.dispatchEvent(new CustomEvent("admin:profile-updated", { detail: body.profile }));
+              }
+              toastShell(pwBody.message || "Profil tersimpan, tetapi gagal mengubah kata sandi.", true);
+              return;
+            }
+          }
+
+          pendingAvatarDataUrl = undefined;
+          if (body.profile) {
+            renderTopbarProfile(body.profile);
+            renderProfilePop();
+            window.dispatchEvent(new CustomEvent("admin:profile-updated", { detail: body.profile }));
+          }
+          tutupModalOverlay(document.getElementById("adminProfileModal"));
+          toastShell(inginUbahSandi ? "Profil dan kata sandi berhasil diperbarui." : "Profil berhasil diperbarui.");
+        } catch (err) {
+          toastShell("Tidak dapat terhubung ke server.", true);
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    }
+  }
 
   // ---------------- Popover Profil Admin (Topbar Kanan Atas) ----------------
   const profileBtn = document.getElementById("openAdminProfile") || document.querySelector(".topbar .user");
@@ -213,7 +483,7 @@
 
     pop.innerHTML =
       '<div class="admin-profile-summary">' +
-        '<div class="admin-profile-av">' + escHtml(inisial) + '</div>' +
+        '<div class="admin-profile-av"></div>' +
         '<div class="admin-profile-meta">' +
           '<div class="admin-profile-name">' + escHtml(nama) + '</div>' +
           '<div class="admin-profile-sub">' + escHtml(infoSingkat) + '</div>' +
@@ -234,6 +504,8 @@
           '<span>Logout</span>' +
         '</button>' +
       '</div>';
+
+    renderAvatarContainer(pop.querySelector(".admin-profile-av"), p.avatar || "", inisial);
 
     const btnEdit = pop.querySelector("#btnPopEditProfil");
     if (btnEdit) {
@@ -313,6 +585,7 @@
     if (e.key === "Escape") {
       closeSidebar();
       tutupProfilePop();
+      tutupModalOverlay(document.getElementById("adminProfileModal"));
     }
   });
 
@@ -416,6 +689,7 @@
     });
   }
 
+  initAdminProfileModalControls();
   syncProfile();
   const first = keyFromUrl();
   if (new URLSearchParams(window.location.search).get("page") !== first) {

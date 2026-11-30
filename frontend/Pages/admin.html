@@ -14,7 +14,6 @@
     <link rel="stylesheet" href="../Style/global.css">
     <link rel="stylesheet" href="../Style/reportNvisit.css">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
-    <link rel="icon" href="data:,">
     <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -119,7 +118,7 @@
                 <div class="modal-head">
                     <div class="modal-title">
                         <h2 id="adminProfileTitle">Edit Profil</h2>
-                        <p>Perbarui informasi pribadi dan keamanan akun.</p>
+                        <p>Perbarui foto, informasi pribadi, dan keamanan akun.</p>
                     </div>
                     <button type="button" class="modal-close" data-close aria-label="Tutup">
                         <i data-lucide="x"></i>
@@ -129,6 +128,18 @@
                 <div class="modal-body">
                     <h3 class="m-title">Informasi Pribadi</h3>
 
+                    <div class="avatar-uploader">
+                        <div class="avatar-preview" id="adminAvatarPreview">AD</div>
+                        <div class="avatar-uploader-info">
+                            <div class="avatar-uploader-actions">
+                                <label for="adminAvatarInput" class="btn-avatar-pick">Pilih Foto</label>
+                                <button type="button" class="btn-avatar-remove" id="adminAvatarRemoveBtn" hidden>Hapus Foto</button>
+                                <input type="file" id="adminAvatarInput" accept="image/jpeg,image/png,image/webp" hidden>
+                            </div>
+                            <p class="avatar-uploader-hint">JPG, PNG, atau WEBP. Otomatis dikompres &amp; dipotong persegi.</p>
+                        </div>
+                    </div>
+
                     <div class="field-row">
                         <div class="field">
                             <label for="nama">Nama Lengkap</label>
@@ -137,7 +148,7 @@
                         <div class="field">
                             <label for="npm">NPM</label>
                             <input type="text" id="npm" name="npm" placeholder="12 digit angka" maxlength="12"
-                                inputmode="numeric" required>
+                                inputmode="numeric">
                         </div>
                     </div>
 
@@ -231,6 +242,7 @@
     <script src="/Js/transisi.js"></script>
 
     <script src="/Js/admin-shell.js"></script>
+    <script src="/Js/admin-dashboard.js"></script>
 </body>
 
 </html>

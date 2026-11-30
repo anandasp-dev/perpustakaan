@@ -36,7 +36,7 @@ def list_loans(request):
     return Response(200, {
         "loans": [loan_data(loan) for loan in loans],
         "history": [loan_data(loan) for loan in history],
-        "borrowed_this_month": Loan.count_this_month(user_id),
+        "borrow_this_month": Loan.count_this_month(user_id),
     })
 
 
@@ -128,21 +128,29 @@ def give_back(request):
 
 
 def set_due_date(request):
-    """Khusus admin: ubah jatuh tempo pinjaman yang sedang dipinjam."""
+    """Khusus admin: ubah jatuh tempo, buku, atau peminjam pinjaman."""
     loan_id = _loan_id(request)
     if loan_id is None:
         return error("Pinjaman tidak ditemukan", 404)
 
-    raw = str(request.json().get("due_date") or "").strip()
-    try:
-        new_due = date.fromisoformat(raw)
-    except ValueError:
-        return error("Format jatuh tempo harus YYYY-MM-DD", 400)
+    body = request.json()
+    raw_due = str(body.get("due_date") or "").strip()
+    raw_book = body.get("book")
+    raw_member = body.get("member")
+
+    new_due = None
+    if raw_due:
+        try:
+            new_due = date.fromisoformat(raw_due)
+        except ValueError:
+            return error("Format jatuh tempo harus YYYY-MM-DD", 400)
 
     try:
-        loan = Loan.set_due_date(loan_id, new_due)
-        return Response(200, {"loan": loan_data(loan)})
+        loan = Loan.admin_update_loan(loan_id, due_date=new_due, book_code=raw_book, member_query=raw_member)
+        return Response(200, {"loan": loan_data(loan), "message": "Data peminjaman berhasil diperbarui"})
     except LoanNotFoundError as exc:
         return error(str(exc), 404)
     except LoanRuleError as exc:
         return error(str(exc), 409)
+    except ValueError as exc:
+        return error(str(exc), 400)

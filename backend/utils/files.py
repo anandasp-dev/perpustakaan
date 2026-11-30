@@ -8,6 +8,7 @@ from database.db import cursor
 COVER_DIR = os.path.join(config.FRONTEND_DIR, "assets", "covers")
 COVER_PREFIX = "assets/covers/"
 MAX_COVER_BYTES = 800_000
+MAX_AVATAR_BYTES = 800_000
 
 # tipe gambar yang diizinkan: (ekstensi, tanda awal isi berkas)
 _TYPES = {
@@ -21,6 +22,10 @@ _column_checked = False
 
 class CoverError(Exception):
     """Gambar sampul tidak valid."""
+
+
+class AvatarError(Exception):
+    """Gambar foto profil tidak valid."""
 
 
 def _ensure_cover_column():
@@ -77,3 +82,30 @@ def delete_cover_file(path):
         os.remove(target)
     except OSError:
         pass
+
+
+def save_avatar(user_id, data_url):
+    """Validasi foto profil dan kembalikan Data URL Base64 untuk disimpan di database."""
+    if not data_url:
+        return None
+    if not isinstance(data_url, str) or not data_url.startswith("data:") or ";base64," not in data_url:
+        raise AvatarError("Format foto profil tidak valid")
+
+    header, encoded = data_url.split(";base64,", 1)
+    mime = header[5:].strip().lower()
+    if mime not in _TYPES:
+        raise AvatarError("Foto profil harus berformat JPG, PNG, atau WEBP")
+
+    clean_b64 = "".join(encoded.split())
+    try:
+        raw = base64.b64decode(clean_b64, validate=True)
+    except (binascii.Error, ValueError):
+        raise AvatarError("Data foto profil rusak")
+    if len(raw) > MAX_AVATAR_BYTES:
+        raise AvatarError("Ukuran foto profil terlalu besar (maksimal 800 KB)")
+
+    _, magic = _TYPES[mime]
+    if not raw.startswith(magic) or (mime == "image/webp" and raw[8:12] != b"WEBP"):
+        raise AvatarError("Isi berkas bukan gambar yang valid")
+
+    return f"data:{mime};base64,{clean_b64}"

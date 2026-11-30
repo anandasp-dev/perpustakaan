@@ -18,6 +18,12 @@
     return "/assets/" + encodeURIComponent(cover);
   }
 
+  function avatarUrl(avatar) {
+    if (!avatar) return "";
+    if (/^(https?:|data:)/i.test(avatar)) return avatar;
+    return avatar.charAt(0) === "/" ? avatar : "/" + avatar;
+  }
+
   async function request(url, options) {
     const response = await fetch(url, Object.assign({ credentials: "same-origin" }, options || {}));
     const body = await response.json().catch(function () { return {}; });
@@ -204,6 +210,7 @@
 
   window.LibraryApi = {
     request: request,
+    avatarUrl: avatarUrl,
     getBooks: getBooks,
     getLoans: getLoans,
     renewLoan: renewLoan,

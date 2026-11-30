@@ -218,7 +218,7 @@ if (window.lucide) lucide.createIcons();
 
     try {
       const data = await panggil("/api/admin/visitors?" + params.toString());
-      if (data.page > data.pages) {
+      if (data.page > data.pages && data.pages > 0) {
         state.page = data.pages;
         simpanUrl();
         return muat();
@@ -436,54 +436,61 @@ if (window.lucide) lucide.createIcons();
   const pickerTambah = setupMemberPicker(vAnggota, vAnggotaCode, vDropdown, vError);
 
   function tutupTambah() {
-    modal.classList.remove("show");
-    vDropdown.style.display = "none";
+    if (modal) modal.classList.remove("show");
+    if (vDropdown) vDropdown.style.display = "none";
   }
 
-  document.getElementById("openAddVisitor").addEventListener("click", async function () {
-    form.reset();
-    vAnggotaCode.value = "";
-    pickerTambah.setErr("");
-    document.getElementById("vTanggal").value = keIso(new Date());
-    pilihOpsiTujuan(vTujuan, "Meminjam buku");
-    modal.classList.add("show");
-    await muatDaftarAnggota();
-  });
+  const btnOpenAdd = document.getElementById("openAddVisitor");
+  if (btnOpenAdd) {
+    btnOpenAdd.addEventListener("click", async function () {
+      if (form) form.reset();
+      if (vAnggotaCode) vAnggotaCode.value = "";
+      pickerTambah.setErr("");
+      const dt = document.getElementById("vTanggal");
+      if (dt) dt.value = keIso(new Date());
+      pilihOpsiTujuan(vTujuan, "Meminjam buku");
+      if (modal) modal.classList.add("show");
+      await muatDaftarAnggota();
+    });
+  }
 
-  form.addEventListener("submit", async function (e) {
-    e.preventDefault();
-    const visitDate = document.getElementById("vTanggal").value;
-    if (!visitDate) {
-      toast("Tanggal kunjungan wajib diisi.", true);
-      return;
-    }
-
-    const tombol = form.querySelector('button[type="submit"]');
-    tombol.disabled = true;
-    try {
-      const anggotaValid = await pickerTambah.validate();
-      if (!anggotaValid) {
-        vAnggota.focus();
-        toast(vError.textContent, true);
+  if (form) {
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const visitDate = document.getElementById("vTanggal").value;
+      if (!visitDate) {
+        toast("Tanggal kunjungan wajib diisi.", true);
         return;
       }
 
-      const res = await panggil("/api/admin/visitors", kirimJson({
-        member: anggotaValid.npm || anggotaValid.code,
-        visit_date: visitDate,
-        purpose: vTujuan.value
-      }));
-      tutupTambah();
-      toast("Kunjungan " + res.code + " berhasil dicatat.");
-      state.page = 1;
-      simpanUrl();
-      await muat();
-    } catch (galat) {
-      toast(galat.message, true);
-    } finally {
-      tombol.disabled = false;
-    }
-  });
+      const tombol = form.querySelector('button[type="submit"]');
+      if (tombol) tombol.disabled = true;
+      try {
+        const anggotaValid = await pickerTambah.validate();
+        if (!anggotaValid) {
+          if (vAnggota) vAnggota.focus();
+          toast(vError.textContent || "Pilih anggota yang valid.", true);
+          if (tombol) tombol.disabled = false;
+          return;
+        }
+
+        const res = await panggil("/api/admin/visitors", kirimJson({
+          member: anggotaValid.npm || anggotaValid.code,
+          visit_date: visitDate,
+          purpose: vTujuan.value
+        }));
+        tutupTambah();
+        toast("Kunjungan " + (res.code || "") + " berhasil dicatat.");
+        state.page = 1;
+        simpanUrl();
+        await muat();
+      } catch (galat) {
+        toast(galat.message, true);
+      } finally {
+        if (tombol) tombol.disabled = false;
+      }
+    });
+  }
 
   // ---------------- modal ubah pengunjung ----------------
   const editModal = document.getElementById("editVisitorModal");
@@ -498,55 +505,105 @@ if (window.lucide) lucide.createIcons();
   const pickerUbah = setupMemberPicker(evAnggota, evAnggotaCode, evDropdown, evError);
 
   function tutupUbah() {
-    editModal.classList.remove("show");
-    evDropdown.style.display = "none";
+    if (editModal) editModal.classList.remove("show");
+    if (evDropdown) evDropdown.style.display = "none";
   }
 
-// ---------------- modal hapus pengunjung ----------------
+  if (editForm) {
+    editForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (!idDiubah) return;
+      const visitDate = document.getElementById("evTanggal").value;
+      if (!visitDate) {
+        toast("Tanggal kunjungan wajib diisi.", true);
+        return;
+      }
+
+      const tombol = editForm.querySelector('button[type="submit"]');
+      if (tombol) tombol.disabled = true;
+      try {
+        const anggotaValid = await pickerUbah.validate();
+        if (!anggotaValid) {
+          if (evAnggota) evAnggota.focus();
+          toast(evError.textContent || "Pilih anggota yang valid.", true);
+          if (tombol) tombol.disabled = false;
+          return;
+        }
+
+        await panggil("/api/admin/visitors/" + idDiubah, {
+          method: "POST", // Diubah dari PUT ke POST
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            member: anggotaValid.npm || anggotaValid.code,
+            visit_date: visitDate,
+            purpose: evTujuan.value
+          })
+        });
+        tutupUbah();
+        toast("Data kunjungan berhasil diperbarui.");
+        await muat();
+      } catch (galat) {
+        toast(galat.message, true);
+      } finally {
+        if (tombol) tombol.disabled = false;
+        idDiubah = null;
+      }
+    });
+  }
+
+  // ---------------- modal hapus pengunjung ----------------
   const deleteModal = document.getElementById("deleteVisitorModal");
   const deleteForm = document.getElementById("deleteVisitorForm");
   let idDihapus = null;
 
-  badan.addEventListener("click", async function (e) {
-    const btnEdit = e.target.closest(".icon-edit");
-    const btnDel = e.target.closest(".icon-delete");
+  if (badan) {
+    badan.addEventListener("click", async function (e) {
+      const btnEdit = e.target.closest(".icon-edit");
+      const btnDel = e.target.closest(".icon-delete");
 
-    if (btnEdit) {
-      const tr = btnEdit.closest("tr");
-      const v = daftar.find(function (item) { return item.id === Number(tr.dataset.id); });
-      if (!v) return;
+      if (btnEdit) {
+        const tr = btnEdit.closest("tr");
+        if (!tr) return;
+        const v = daftar.find(function (item) { return item.id === Number(tr.dataset.id); });
+        if (!v) return;
 
-      idDiubah = v.id;
-      pickerUbah.setErr("");
-      document.getElementById("evId").value = v.code;
-      document.getElementById("editVisitorSub").textContent = v.code + " \u2022 " + v.name;
-      evAnggota.value = v.name + (v.npm ? " (" + v.npm + ")" : (v.member_code ? " (" + v.member_code + ")" : ""));
-      evAnggotaCode.value = v.member_code || "";
-      document.getElementById("evTanggal").value = v.visit_date ? String(v.visit_date).slice(0, 10) : "";
-      pilihOpsiTujuan(evTujuan, v.purpose);
+        idDiubah = v.id;
+        pickerUbah.setErr("");
+        const elEvId = document.getElementById("evId");
+        if (elEvId) elEvId.value = v.code;
+        const elSub = document.getElementById("editVisitorSub");
+        if (elSub) elSub.textContent = v.code + " \u2022 " + v.name;
+        if (evAnggota) evAnggota.value = v.name + (v.npm ? " (" + v.npm + ")" : (v.member_code ? " (" + v.member_code + ")" : ""));
+        if (evAnggotaCode) evAnggotaCode.value = v.member_code || v.member_ref || "";
+        const elEvTgl = document.getElementById("evTanggal");
+        if (elEvTgl) elEvTgl.value = v.visit_date ? String(v.visit_date).slice(0, 10) : "";
+        pilihOpsiTujuan(evTujuan, v.purpose);
 
-      editModal.classList.add("show");
-      if (semuaAnggotaDb.length === 0) await muatDaftarAnggota();
-    }
+        if (editModal) editModal.classList.add("show");
+        if (semuaAnggotaDb.length === 0) await muatDaftarAnggota();
+      }
 
-    if (btnDel) {
-      const tr = btnDel.closest("tr");
-      const v = daftar.find(function (item) { return item.id === Number(tr.dataset.id); });
-      if (!v) return;
+      if (btnDel) {
+        const tr = btnDel.closest("tr");
+        if (!tr) return;
+        const v = daftar.find(function (item) { return item.id === Number(tr.dataset.id); });
+        if (!v) return;
 
-      idDihapus = v.id;
-      document.getElementById("dvId").value = v.id;
-      document.getElementById("dvTitle").textContent = "Hapus pengunjung?";
-      document.getElementById("dvSub").textContent = v.code + " \u2022 " + v.name;
-      document.getElementById("dvQuestion").textContent = "Hapus data kunjungan ini?";
-      document.getElementById("dvText").textContent = "Tindakan ini menghapus catatan kunjungan secara permanen dan tidak dapat dibatalkan.";
-      document.getElementById("dvNama").textContent = v.name;
-      document.getElementById("dvMeta").textContent = (v.member_ref ? v.member_ref + " \u2022 " : "") + (v.visit_date || "-");
-      
-      deleteModal.classList.add("show");
-      if (window.lucide) lucide.createIcons();
-    }
-  });
+        idDihapus = v.id;
+        const elDvId = document.getElementById("dvId");
+        if (elDvId) elDvId.value = v.id;
+        const elDvSub = document.getElementById("dvSub");
+        if (elDvSub) elDvSub.textContent = v.code + " \u2022 " + v.name;
+        const elDvNama = document.getElementById("dvNama");
+        if (elDvNama) elDvNama.textContent = v.name;
+        const elDvMeta = document.getElementById("dvMeta");
+        if (elDvMeta) elDvMeta.textContent = (v.member_ref ? v.member_ref + " \u2022 " : "") + (v.visit_date || "-");
+
+        if (deleteModal) deleteModal.classList.add("show");
+        if (window.lucide) lucide.createIcons();
+      }
+    });
+  }
 
   if (deleteForm) {
     deleteForm.addEventListener("submit", async function (e) {
@@ -554,48 +611,48 @@ if (window.lucide) lucide.createIcons();
       if (!idDihapus) return;
 
       const tombolSubmit = document.getElementById("dvSubmit");
-      tombolSubmit.disabled = true;
+      if (tombolSubmit) tombolSubmit.disabled = true;
       try {
         await panggil("/api/admin/visitors/" + idDihapus + "/delete", { method: "POST" });
-        deleteModal.classList.remove("show");
+        if (deleteModal) deleteModal.classList.remove("show");
         toast("Catatan kunjungan berhasil dihapus.");
         await muat();
       } catch (galat) {
         toast(galat.message, true);
       } finally {
-        tombolSubmit.disabled = false;
+        if (tombolSubmit) tombolSubmit.disabled = false;
         idDihapus = null;
       }
     });
   }
 
-  // Tombol tutup modal (Batal / X / Overlay)
-  deleteModal.querySelectorAll("[data-close]").forEach(function (el) {
-    el.addEventListener("click", function () { deleteModal.classList.remove("show"); });
-  });
-  deleteModal.addEventListener("click", function (e) {
-    if (e.target === deleteModal) deleteModal.classList.remove("show");
-  });
+  // ---------------- penutup modal & klik luar ----------------
+  if (modal) {
+    modal.querySelectorAll("[data-close]").forEach(function (el) {
+      el.addEventListener("click", tutupTambah);
+    });
+    modal.addEventListener("click", function (e) {
+      if (e.target === modal) tutupTambah();
+    });
+  }
 
-  // ---------------- penutup modal & dropdown ----------------
-  modal.querySelectorAll("[data-close]").forEach(function (t) {
-    t.addEventListener("click", tutupTambah);
-  });
-  modal.addEventListener("click", function (e) {
-    if (e.target === modal) tutupTambah();
-  });
+  if (editModal) {
+    editModal.querySelectorAll("[data-close]").forEach(function (el) {
+      el.addEventListener("click", tutupUbah);
+    });
+    editModal.addEventListener("click", function (e) {
+      if (e.target === editModal) tutupUbah();
+    });
+  }
 
-  editModal.querySelectorAll("[data-close]").forEach(function (t) {
-    t.addEventListener("click", tutupUbah);
-  });
-  editModal.addEventListener("click", function (e) {
-    if (e.target === editModal) tutupUbah();
-  });
-
-  deleteModal.querySelectorAll("[data-close-delete-visitor]").forEach(function (el) {
-    el.addEventListener("click", function () { deleteModal.classList.remove("show"); });
-  });
-  deleteModal.addEventListener("click", function (e) { if (e.target === deleteModal) deleteModal.classList.remove("show"); });
+  if (deleteModal) {
+    deleteModal.querySelectorAll("[data-close]").forEach(function (el) {
+      el.addEventListener("click", function () { deleteModal.classList.remove("show"); });
+    });
+    deleteModal.addEventListener("click", function (e) {
+      if (e.target === deleteModal) deleteModal.classList.remove("show");
+    });
+  }
 
   if (window._pengunjungClickKey) {
     document.removeEventListener("click", window._pengunjungClickKey);
