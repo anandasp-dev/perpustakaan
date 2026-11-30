@@ -264,10 +264,14 @@
 
   if (profileBtn) {
     profileBtn.addEventListener("click", async function (e) {
+      if (e.target.closest(".bell, #bellBtn, #notifBtn")) return;
       e.preventDefault();
       e.stopPropagation();
+
       const notifPop = document.getElementById("adminNotifPop");
       if (notifPop) notifPop.classList.remove("open");
+      const oldNotifPanel = document.getElementById("notifPanel");
+      if (oldNotifPanel) oldNotifPanel.classList.remove("show");
 
       const pop = pastikanProfilePop();
       const akanBuka = !pop.classList.contains("open");
@@ -1123,6 +1127,8 @@
 (function () {
   "use strict";
 
+  const STORAGE_KEY = "keyto_admin_read_notifs";
+
   const ICONS = {
     book:
       '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
@@ -1155,7 +1161,6 @@
   };
 
   let items = [];
-  let unreadCount = 0;
 
   function esc(str) {
     return String(str || "")
@@ -1165,12 +1170,74 @@
       .replace(/"/g, "&quot;");
   }
 
+  function getReadSet() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch (e) {
+      return new Set();
+    }
+  }
+
+  function saveReadSet(set) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(set).slice(-120)));
+    } catch (e) {}
+  }
+
+  async function sinkronBacaKeServer() {
+    try {
+      await fetch("/api/notifications/read", {
+        method: "POST",
+        credentials: "same-origin"
+      });
+    } catch (e) {}
+  }
+
+  function hitungBelumDibaca() {
+    return items.filter(function (it) { return Boolean(it.unread); }).length;
+  }
+
+  function tandaiSatuDibaca(key) {
+    if (!key) return;
+    const readSet = getReadSet();
+    readSet.add(key);
+    saveReadSet(readSet);
+
+    let berubah = false;
+    items.forEach(function (it) {
+      if (it.key === key && it.unread) {
+        it.unread = false;
+        berubah = true;
+      }
+    });
+
+    renderPanel();
+    if (berubah && hitungBelumDibaca() === 0) {
+      sinkronBacaKeServer();
+    }
+  }
+
+  function tandaiSemuaDibaca() {
+    const readSet = getReadSet();
+    items.forEach(function (it) {
+      it.unread = false;
+      if (it.key) readSet.add(it.key);
+    });
+    saveReadSet(readSet);
+    renderPanel();
+    sinkronBacaKeServer();
+  }
+
   function ambilTombolLonceng() {
     return document.querySelector(".topbar .bell, #notifBtn, #bellBtn");
   }
 
   function pastikanBadge(bell) {
     if (!bell) return null;
+    const oldDot = bell.querySelector("#bellDot");
+    if (oldDot) oldDot.style.display = "none";
+
     let badge = bell.querySelector(".bell-badge");
     if (!badge) {
       badge = document.createElement("span");
@@ -1184,7 +1251,7 @@
     let pop = document.getElementById("adminNotifPop");
     if (!pop) {
       document.querySelectorAll(".notif-dropdown, .notif-panel").forEach(function (el) {
-        el.style.display = "none";
+        el.remove();
       });
       pop = document.createElement("div");
       pop.id = "adminNotifPop";
@@ -1197,14 +1264,108 @@
   }
 
   function posisikanPanel(bell, pop) {
-    if (!bell || !pop || window.innerWidth <= 640) return;
-    const rect = bell.getBoundingClientRect();
-    const right = Math.max(12, window.innerWidth - rect.right);
+    if (!bell || !pop) return;
+    const vw = window.innerWidth;
+    const anchor = vw <= 640 ? (bell.closest(".user") || bell) : bell;
+    const rect = anchor.getBoundingClientRect();
+    const right = Math.max(12, vw - rect.right);
+    const maxW = Math.min(390, vw - right - 12);
+
+    pop.style.left = "auto";
     pop.style.top = rect.bottom + 10 + "px";
     pop.style.right = right + "px";
+    pop.style.width = Math.max(260, maxW) + "px";
+  }
+
+  function bukaModalSemuaNotif() {
+    let modal = document.getElementById("adminAllNotifModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "adminAllNotifModal";
+      modal.className = "modal-overlay";
+      document.body.appendChild(modal);
+
+      modal.addEventListener("click", function (e) {
+        if (e.target === modal) {
+          modal.classList.remove("show");
+          modal.style.display = "none";
+        }
+      });
+    }
+
+    const listHtml = items.length
+      ? items.map(function (it) {
+          const tone = it.tone === "red" ? "tone-red" : (it.tone === "gray" ? "tone-gray" : "tone-blue");
+          const svg = ICONS[it.icon] || ICONS.book;
+          const desc = it.detail || it.desc || "";
+          return (
+            '<div class="admin-notif-item' + (it.unread ? " is-unread" : "") + '" ' +
+            'data-modal-key="' + esc(it.key || "") + '" ' +
+            'data-modal-page="' + esc(it.page || "") + '">' +
+              '<div class="admin-notif-ico ' + tone + '">' + svg + '</div>' +
+              '<div class="admin-notif-body">' +
+                '<div class="admin-notif-title">' + esc(it.title) + '</div>' +
+                '<div class="admin-notif-desc">' + esc(desc) + '</div>' +
+              '</div>' +
+              '<div class="admin-notif-meta">' +
+                '<span class="admin-notif-time">' + esc(it.time) + '</span>' +
+                (it.unread ? '<span class="admin-notif-dot" aria-hidden="true"></span>' : '') +
+              '</div>' +
+            '</div>'
+          );
+        }).join("")
+      : '<div class="admin-notif-empty">Belum ada riwayat notifikasi.</div>';
+
+    modal.innerHTML =
+      '<div class="modal" style="max-width:480px;background:#ffffff;border:1px solid #e2e8f0;box-shadow:0 20px 45px rgba(15,23,42,.18);">' +
+        '<div class="modal-head" style="display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-bottom:1px solid #eef2f6;">' +
+          '<div>' +
+            '<div style="font-size:17px;font-weight:700;color:#0f172a;">Semua Notifikasi</div>' +
+            '<div style="font-size:12.5px;color:#64748b;margin-top:2px;">Riwayat aktivitas &amp; pengumuman perpustakaan</div>' +
+          '</div>' +
+          '<button type="button" id="closeAllNotifModal" aria-label="Tutup" style="width:32px;height:32px;border:0;border-radius:8px;background:#f1f5f9;color:#475569;cursor:pointer;font-size:16px;font-weight:700;">&times;</button>' +
+        '</div>' +
+        '<div class="modal-body" style="padding:0;">' +
+          listHtml +
+          '<div class="admin-notif-announce">' +
+            '<div class="admin-notif-announce-label">Pengumuman perpustakaan</div>' +
+            '<div class="admin-notif-announce-title">Keyto-Library</div>' +
+            '<div class="admin-notif-announce-sub">Buka : Senin - Sabtu</div>' +
+            '<div class="admin-notif-announce-sub">Pukul : 08.00 - 17.00</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="modal-foot" style="padding:14px 20px;border-top:1px solid #eef2f6;display:flex;justify-content:flex-end;">' +
+          '<button type="button" id="btnTutupAllNotif" style="padding:9px 18px;border-radius:10px;border:1px solid #cbd5e1;background:#ffffff;font-size:13px;font-weight:600;color:#0f172a;cursor:pointer;">Tutup</button>' +
+        '</div>' +
+      '</div>';
+
+    const tutup = function () {
+      modal.classList.remove("show");
+      modal.style.display = "none";
+    };
+
+    modal.querySelector("#closeAllNotifModal").addEventListener("click", tutup);
+    modal.querySelector("#btnTutupAllNotif").addEventListener("click", tutup);
+
+    modal.querySelectorAll("[data-modal-page]").forEach(function (row) {
+      row.addEventListener("click", function () {
+        tandaiSatuDibaca(row.dataset.modalKey);
+        const targetPage = row.dataset.modalPage;
+        tutup();
+        if (targetPage) {
+          const menuLink = document.querySelector('.menu a[data-page="' + targetPage + '"]');
+          if (menuLink) menuLink.click();
+          else window.location.href = "?page=" + encodeURIComponent(targetPage);
+        }
+      });
+    });
+
+    modal.classList.add("show");
+    modal.style.display = "flex";
   }
 
   function renderPanel() {
+    const unreadCount = hitungBelumDibaca();
     const bell = ambilTombolLonceng();
     const badge = pastikanBadge(bell);
     if (badge) badge.classList.toggle("show", unreadCount > 0);
@@ -1216,13 +1377,15 @@
       ? items.map(function (it) {
           const tone = it.tone === "red" ? "tone-red" : (it.tone === "gray" ? "tone-gray" : "tone-blue");
           const svg = ICONS[it.icon] || ICONS.book;
+          const desc = it.detail || it.desc || "";
           return (
             '<div class="admin-notif-item' + (it.unread ? " is-unread" : "") + '" ' +
+            'data-notif-key="' + esc(it.key || "") + '" ' +
             'data-page-target="' + esc(it.page || "") + '">' +
               '<div class="admin-notif-ico ' + tone + '">' + svg + '</div>' +
               '<div class="admin-notif-body">' +
                 '<div class="admin-notif-title">' + esc(it.title) + '</div>' +
-                '<div class="admin-notif-desc">' + esc(it.desc) + '</div>' +
+                '<div class="admin-notif-desc">' + esc(desc) + '</div>' +
               '</div>' +
               '<div class="admin-notif-meta">' +
                 '<span class="admin-notif-time">' + esc(it.time) + '</span>' +
@@ -1242,33 +1405,36 @@
         '<button type="button" class="admin-notif-readall" id="adminNotifReadAll"' +
           (unreadCount === 0 ? ' disabled' : '') + '>Tandai Semua Dibaca</button>' +
       '</div>' +
-      '<div class="admin-notif-list">' + listHtml + '</div>';
+      '<div class="admin-notif-list">' + listHtml + '</div>' +
+      '<div class="admin-notif-announce">' +
+        '<div class="admin-notif-announce-label">Pengumuman perpustakaan</div>' +
+        '<div class="admin-notif-announce-title">Keyto-Library</div>' +
+        '<div class="admin-notif-announce-sub">Buka : Senin - Sabtu</div>' +
+        '<div class="admin-notif-announce-sub">Pukul : 08.00 - 17.00</div>' +
+      '</div>' +
+      '<button type="button" class="admin-notif-foot" id="adminNotifSeePrev">Lihat Semua Notifikasi ➔</button>';
 
     const readAllBtn = pop.querySelector("#adminNotifReadAll");
     if (readAllBtn) {
-      readAllBtn.addEventListener("click", async function (e) {
+      readAllBtn.addEventListener("click", function (e) {
         e.stopPropagation();
-        if (unreadCount === 0) return;
-        readAllBtn.disabled = true;
-        try {
-          const res = await fetch("/api/admin/notifications/read", {
-            method: "POST",
-            credentials: "same-origin"
-          });
-          if (res.ok) {
-            unreadCount = 0;
-            items = items.map(function (it) {
-              return Object.assign({}, it, { unread: false, is_read: true });
-            });
-            renderPanel();
-          }
-        } catch (err) {}
+        if (hitungBelumDibaca() > 0) tandaiSemuaDibaca();
+      });
+    }
+
+    const seePrevBtn = pop.querySelector("#adminNotifSeePrev");
+    if (seePrevBtn) {
+      seePrevBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        pop.classList.remove("open");
+        bukaModalSemuaNotif();
       });
     }
 
     pop.querySelectorAll(".admin-notif-item").forEach(function (row) {
       row.addEventListener("click", function (e) {
         e.stopPropagation();
+        tandaiSatuDibaca(row.dataset.notifKey);
         const targetPage = row.dataset.pageTarget;
         pop.classList.remove("open");
         if (targetPage) {
@@ -1285,8 +1451,15 @@
       const res = await fetch("/api/admin/notifications", { credentials: "same-origin" });
       if (!res.ok) return;
       const data = await res.json().catch(function () { return {}; });
-      items = Array.isArray(data.notifications) ? data.notifications : [];
-      unreadCount = Number(data.unread || 0);
+      const readSet = getReadSet();
+      const rawList = Array.isArray(data.notifications) ? data.notifications : [];
+      items = rawList.map(function (it, idx) {
+        const key = it.key || (it.title + "_" + it.time + "_" + idx);
+        return Object.assign({}, it, {
+          key: key,
+          unread: Boolean(it.unread) && !readSet.has(key)
+        });
+      });
       renderPanel();
     } catch (e) {}
   }
@@ -1301,6 +1474,10 @@
     if (bell) {
       e.preventDefault();
       e.stopImmediatePropagation();
+
+      const profilePop = document.getElementById("adminProfilePop");
+      if (profilePop) profilePop.classList.remove("open");
+
       const pop = pastikanPanel();
       const akanBuka = !pop.classList.contains("open");
       if (akanBuka) {
@@ -1320,7 +1497,14 @@
   }, true);
 
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") tutupNotif();
+    if (e.key === "Escape") {
+      tutupNotif();
+      const modal = document.getElementById("adminAllNotifModal");
+      if (modal) {
+        modal.classList.remove("show");
+        modal.style.display = "none";
+      }
+    }
   });
 
   window.addEventListener("resize", function () {
@@ -1334,6 +1518,7 @@
   function init() {
     renderPanel();
     muatNotifikasi();
+    setInterval(muatNotifikasi, 30000);
   }
 
   if (document.readyState === "loading") {
