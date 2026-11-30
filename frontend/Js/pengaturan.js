@@ -15,6 +15,40 @@ if (window.lucide) lucide.createIcons();
     if (el) el.textContent = teks;
   }
 
+  function getInitials(name) {
+    const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "AD";
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function safeAvatarUrl(url) {
+    const raw = String(url || "").trim();
+    if (!raw) return "";
+    if (/^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=]+$/i.test(raw)) return raw;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (raw.charAt(0) === "/" && !raw.startsWith("//")) return raw;
+    return "";
+  }
+
+  function renderAvatarPengaturan(p) {
+    const avEl = document.getElementById("dispAvatar");
+    if (!avEl) return;
+
+    const src = safeAvatarUrl(p && p.avatar);
+    const inisial = getInitials(p && p.name);
+
+    if (src) {
+      avEl.innerHTML = "";
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = "Foto Profil Admin";
+      avEl.appendChild(img);
+    } else {
+      avEl.textContent = inisial;
+    }
+  }
+
   function formatWaktuDb(teks) {
     if (!teks) return "-";
     const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(teks));
@@ -25,6 +59,7 @@ if (window.lucide) lucide.createIcons();
 
   function renderProfil(p) {
     if (!p) return;
+    renderAvatarPengaturan(p);
     isi("dispName", p.name || "-");
     isi("dispNpm", p.npm || "-");
     isi("dispEmail", p.email || "-");
@@ -56,34 +91,31 @@ if (window.lucide) lucide.createIcons();
     }
   }
 
-  // Tombol "Edit Profil" membuka modal profil yang sudah ada di admin.html
   const btnEdit = document.getElementById("editProfile");
   if (btnEdit) {
-    btnEdit.addEventListener("click", function () {
-      const topbarBtn = document.getElementById("openAdminProfile");
-      if (topbarBtn) topbarBtn.click();
+    btnEdit.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof window.openAdminProfileModal === "function") {
+        window.openAdminProfileModal();
+        return;
+      }
+      const modal = document.getElementById("adminProfileModal");
+      if (modal) {
+        modal.classList.add("show");
+        modal.style.display = "flex";
+      }
     });
   }
 
-  // Segarkan tampilan halaman pengaturan setiap kali modal profil di admin.html ditutup
-  const profileModal = document.getElementById("adminProfileModal");
-  if (profileModal) {
-    if (window._pengaturanModalObserver) {
-      window._pengaturanModalObserver.disconnect();
-    }
-    let sebelumnyaTerbuka = profileModal.classList.contains("show");
-    window._pengaturanModalObserver = new MutationObserver(function () {
-      const terbukaSekarang = profileModal.classList.contains("show");
-      if (sebelumnyaTerbuka && !terbukaSekarang) {
-        muatProfil();
-      }
-      sebelumnyaTerbuka = terbukaSekarang;
-    });
-    window._pengaturanModalObserver.observe(profileModal, {
-      attributes: true,
-      attributeFilter: ["class"]
-    });
+  if (window._pengaturanProfileListener) {
+    window.removeEventListener("admin:profile-updated", window._pengaturanProfileListener);
   }
+  window._pengaturanProfileListener = function (e) {
+    if (e && e.detail) renderProfil(e.detail);
+    else muatProfil();
+  };
+  window.addEventListener("admin:profile-updated", window._pengaturanProfileListener);
 
   muatProfil();
 })();

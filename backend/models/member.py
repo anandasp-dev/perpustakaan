@@ -22,6 +22,8 @@ class MemberRuleError(Exception):
 
 
 _STATUS_READY = False
+_AVATAR_READY = False
+_KEEP_AVATAR = object()
 
 
 def ensure_status_column():
@@ -43,6 +45,27 @@ def ensure_status_column():
                 "ADD COLUMN deactivated_at DATETIME NULL DEFAULT NULL AFTER status"
             )
     _STATUS_READY = True
+
+
+def ensure_avatar_column():
+    """Pastikan kolom `avatar` (MEDIUMTEXT) tersedia di tabel `user`."""
+    global _AVATAR_READY
+    if _AVATAR_READY:
+        return
+    with cursor() as cur:
+        cur.execute(
+            "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
+            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user' AND COLUMN_NAME = 'avatar'"
+        )
+        row = cur.fetchone()
+        if row is None:
+            cur.execute(
+                "ALTER TABLE `user` "
+                "ADD COLUMN avatar MEDIUMTEXT NULL AFTER program_study"
+            )
+        elif str(row.get("DATA_TYPE", "")).lower() not in ("mediumtext", "longtext"):
+            cur.execute("ALTER TABLE `user` MODIFY COLUMN avatar MEDIUMTEXT NULL")
+    _AVATAR_READY = True
 
 
 # urutan yang diizinkan (isi ORDER BY dipilih dari daftar ini, tidak pernah dari kiriman pengguna)
@@ -234,10 +257,11 @@ class Member:
     @staticmethod
     def profile(user_id):
         """Data profil milik satu akun, plus kunjungan bulan ini."""
+        ensure_avatar_column()
         today = _today_wib()
         with cursor() as cur:
             cur.execute(
-                "SELECT id, npm, full_name, email, phone, program_study, role, status, created_at "
+                "SELECT id, npm, full_name, email, phone, program_study, avatar, role, status, created_at "
                 "FROM `user` WHERE id = %s",
                 (user_id,),
             )
@@ -256,8 +280,9 @@ class Member:
             return row
 
     @staticmethod
-    def update_own(user_id, name, email, phone, program_study=None):
-        """Mengubah profil sendiri: nama, email, HP, dan program_study."""
+    def update_own(user_id, name, email, phone, program_study=None, avatar=_KEEP_AVATAR):
+        """Mengubah profil sendiri: nama, email, HP, program_study, dan foto profil."""
+        ensure_avatar_column()
         with cursor() as cur:
             cur.execute(
                 "SELECT id FROM `user` WHERE email = %s AND id <> %s LIMIT 1",
@@ -267,10 +292,16 @@ class Member:
                 raise MemberRuleError("Email sudah dipakai akun lain")
 
             try:
-                cur.execute(
-                    "UPDATE `user` SET full_name = %s, email = %s, phone = %s, program_study = %s WHERE id = %s",
-                    (name, email, phone, program_study, user_id),
-                )
+                if avatar is _KEEP_AVATAR:
+                    cur.execute(
+                        "UPDATE `user` SET full_name = %s, email = %s, phone = %s, program_study = %s WHERE id = %s",
+                        (name, email, phone, program_study, user_id),
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE `user` SET full_name = %s, email = %s, phone = %s, program_study = %s, avatar = %s WHERE id = %s",
+                        (name, email, phone, program_study, avatar, user_id),
+                    )
             except mysql.connector.Error as exc:
                 if exc.errno == 1062:
                     raise MemberRuleError("Email sudah dipakai akun lain") from exc

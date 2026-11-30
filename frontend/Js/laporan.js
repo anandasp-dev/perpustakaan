@@ -431,33 +431,46 @@ if (window.lucide) lucide.createIcons();
     // 5. Tabel Ringkasan Terperinci
     const tbody = document.querySelector(".summary-table tbody");
     if (tbody) {
-      const rowLoans = tbody.querySelector('tr[data-cat="loans"]');
-      if (rowLoans) {
-        isi(rowLoans.children[1], angka(totals.loans) + " peminjaman, " + angka(totals.returns) + " pengembalian");
-        isi(rowLoans.children[2], angka(totals.loans) + " transaksi");
-        isi(rowLoans.children[3], rentangTeks);
-      }
+      const barisData = [
+        {
+          cat: "loans",
+          label: "Peminjaman",
+          rincian: angka(totals.loans) + " peminjaman, " + angka(totals.returns) + " pengembalian",
+          hasil: angka(totals.loans) + " transaksi",
+          periode: rentangTeks
+        },
+        {
+          cat: "visits",
+          label: "Kunjungan",
+          rincian: "Kunjungan tercatat (" + (totals.visits / hariCount).toFixed(1).replace(".", ",") + "/hari)",
+          hasil: angka(totals.visits) + " kunjungan",
+          periode: rentangTeks
+        },
+        {
+          cat: "members",
+          label: "Anggota",
+          rincian: angka(mem.active) + " aktif, " + angka(mem.suspended) + " ditangguhkan",
+          hasil: angka(mem.total) + " anggota",
+          periode: tglPendek(dEnd)
+        },
+        {
+          cat: "books",
+          label: "Koleksi buku",
+          rincian: angka(col.available) + " tersedia, " + angka(col.borrowed) + " dipinjam (" + angka(col.titles) + " judul)",
+          hasil: angka(col.total_copies) + " eksemplar",
+          periode: tglPendek(dEnd)
+        }
+      ];
 
-      const rowVisits = tbody.querySelector('tr[data-cat="visits"]');
-      if (rowVisits) {
-        isi(rowVisits.children[1], "Kunjungan tercatat (" + (totals.visits / hariCount).toFixed(1).replace(".", ",") + "/hari)");
-        isi(rowVisits.children[2], angka(totals.visits) + " kunjungan");
-        isi(rowVisits.children[3], rentangTeks);
-      }
-
-      const rowMembers = tbody.querySelector('tr[data-cat="members"]');
-      if (rowMembers) {
-        isi(rowMembers.children[1], angka(mem.active) + " aktif, " + angka(mem.suspended) + " ditangguhkan");
-        isi(rowMembers.children[2], angka(mem.total) + " anggota");
-        isi(rowMembers.children[3], tglPendek(dEnd));
-      }
-
-      const rowBooks = tbody.querySelector('tr[data-cat="books"]');
-      if (rowBooks) {
-        isi(rowBooks.children[1], angka(col.available) + " tersedia, " + angka(col.borrowed) + " dipinjam (" + angka(col.titles) + " judul)");
-        isi(rowBooks.children[2], angka(col.total_copies) + " eksemplar");
-        isi(rowBooks.children[3], tglPendek(dEnd));
-      }
+      barisData.forEach(function (item) {
+        const tr = tbody.querySelector('tr[data-cat="' + item.cat + '"]');
+        if (!tr) return;
+        tr.innerHTML =
+          "<td><b>" + item.label + "</b></td>" +
+          "<td>" + item.rincian + "</td>" +
+          "<td>" + item.hasil + "</td>" +
+          "<td>" + item.periode + "</td>";
+      });
     }
   }
 

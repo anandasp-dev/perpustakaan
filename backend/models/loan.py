@@ -343,16 +343,18 @@ class Loan:
                 params.append(int(code))
             conditions.append("(" + " OR ".join(parts) + ")")
 
+        date_expr = "DATE(COALESCE(p.confirmed_at, p.borrowed_at))"
         if period == "today":
-            conditions.append("DATE(p.borrowed_at) = %s")
+            conditions.append(f"{date_expr} = %s")
             params.append(today)
         elif period == "week":
-            conditions.append("YEARWEEK(p.borrowed_at, 1) = YEARWEEK(%s, 1)")
-            params.append(today)
+            week_start = today - timedelta(days=6)
+            conditions.append(f"{date_expr} BETWEEN %s AND %s")
+            params.extend([week_start, today])
         elif period == "month":
             conditions.append(
-                "YEAR(p.borrowed_at) = YEAR(%s) "
-                "AND MONTH(p.borrowed_at) = MONTH(%s)"
+                f"YEAR({date_expr}) = YEAR(%s) "
+                f"AND MONTH({date_expr}) = MONTH(%s)"
             )
             params.extend([today, today])
 
@@ -406,3 +408,70 @@ class Loan:
                 (_now_wib(), user_id, limit),
             )
             return cur.fetchall()
+
+    @staticmethod
+    def admin_update_loan(loan_id, due_date=None, book_code=None, member_query=None):
+        """Admin mengubah jatuh tempo, buku, atau peminjam pada peminjaman aktif."""
+        from models.book import Book
+        from models.user import User
+
+        today = _today_wib()
+        with cursor() as cur:
+            cur.execute(
+                "SELECT id, user_id, book_id, status, confirmed_at, due_date FROM peminjaman WHERE id = %s FOR UPDATE",
+                (loan_id,),
+            )
+            loan = cur.fetchone()
+
+            if loan is None:
+                raise LoanNotFoundError("Pinjaman tidak ditemukan")
+            if loan["status"] != "borrowed":
+                raise LoanRuleError("Hanya pinjaman yang sedang dipinjam yang dapat diubah")
+
+            new_book_id = loan["book_id"]
+            if book_code:
+                matched_books = Book.find_for_admin(book_code)
+                if not matched_books:
+                    raise LoanNotFoundError("Buku tidak ditemukan. Gunakan kode BK-001 atau judul persis")
+                if len(matched_books) > 1:
+                    raise LoanRuleError("Ada lebih dari satu buku yang cocok, gunakan kode BK-001")
+                
+                b_id = matched_books[0]["id"]
+                if b_id != loan["book_id"]:
+                    cur.execute("SELECT id, stock FROM buku WHERE id = %s FOR UPDATE", (b_id,))
+                    new_book = cur.fetchone()
+                    if not new_book:
+                        raise LoanNotFoundError("Buku baru tidak ditemukan")
+                    if new_book["stock"] <= 0:
+                        raise LoanRuleError(f"Stok buku \"{matched_books[0]['title']}\" sudah habis")
+
+                    # Kembalikan stok buku lama, kurangi stok buku baru
+                    cur.execute("UPDATE buku SET stock = stock + 1 WHERE id = %s", (loan["book_id"],))
+                    cur.execute("UPDATE buku SET stock = stock - 1 WHERE id = %s", (b_id,))
+                    new_book_id = b_id
+
+            new_user_id = loan["user_id"]
+            if member_query:
+                matched_members = User.find_for_admin(member_query)
+                if not matched_members:
+                    raise LoanNotFoundError("Anggota tidak ditemukan. Gunakan NPM atau ID anggota (MB-0001)")
+                if len(matched_members) > 1:
+                    raise LoanRuleError("Ada lebih dari satu anggota yang cocok, gunakan NPM atau ID anggota")
+                new_user_id = matched_members[0]["id"]
+
+            new_due = loan["due_date"]
+            if due_date is not None:
+                start = loan["confirmed_at"].date() if loan["confirmed_at"] else today
+                if due_date < start:
+                    raise LoanRuleError("Jatuh tempo tidak boleh sebelum tanggal pinjam")
+                if due_date > start + timedelta(days=MAX_DUE_DAYS):
+                    raise LoanRuleError(
+                        f"Jatuh tempo paling lama {MAX_DUE_DAYS} hari sejak tanggal pinjam"
+                    )
+                new_due = due_date
+
+            cur.execute(
+                "UPDATE peminjaman SET book_id = %s, user_id = %s, due_date = %s WHERE id = %s",
+                (new_book_id, new_user_id, new_due, loan_id),
+            )
+            return Loan._select_one(cur, loan_id)

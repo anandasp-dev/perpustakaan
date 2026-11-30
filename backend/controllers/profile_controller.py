@@ -1,8 +1,9 @@
 from controllers.admin_controller import _check_profile   # aturan nama/email/HP yang sama dengan halaman admin
 from core.response import Response, error
 from database.db import cursor
-from models.member import Member, MemberRuleError
+from models.member import Member, MemberRuleError, _KEEP_AVATAR
 from models.user import User
+from utils.files import AvatarError, save_avatar
 from utils.security import hash_password, verify_password
 
 MIN_PASSWORD = 8
@@ -34,8 +35,8 @@ def _profile_data(row):
         "email": row["email"],
         "phone": row["phone"],
         "program_study": row.get("program_study"),
+        "avatar": row.get("avatar"),
         "role": row["role"],
-        "program_study" : row["program_study"],
         "status": row.get("status") or "active",
         "created_at": row["created_at"],
         "last_login": _last_login_for(row["id"], row["created_at"]),
@@ -59,6 +60,9 @@ def get_profile(request):
 
 def update_profile(request):
     body = request.json()
+    if not body.get("name") and body.get("full_name"):
+        body = dict(body, name=body.get("full_name"))
+
     profile, problem = _check_profile(body)
     if problem:
         return error(problem, 400)
@@ -66,12 +70,26 @@ def update_profile(request):
     if profile[3] and len(profile[3]) > 100:
         return error("Program studi maksimal 100 karakter", 400)
 
+    user_id = request.user["id"]
+    avatar_value = _KEEP_AVATAR
+    if body.get("remove_avatar"):
+        avatar_value = None
+    elif "avatar" in body:
+        raw_avatar = body.get("avatar")
+        if not raw_avatar:
+            avatar_value = None
+        elif isinstance(raw_avatar, str) and raw_avatar.startswith("data:"):
+            try:
+                avatar_value = save_avatar(user_id, raw_avatar)
+            except AvatarError as exc:
+                return error(str(exc), 400)
+
     try:
-        Member.update_own(request.user["id"], *profile)
+        Member.update_own(user_id, *profile, avatar=avatar_value)
     except MemberRuleError as exc:
         return error(str(exc), 409)
 
-    return Response(200, {"profile": _profile_data(_load_profile(request.user["id"]))})
+    return Response(200, {"profile": _profile_data(_load_profile(user_id))})
 
 
 def change_password(request):

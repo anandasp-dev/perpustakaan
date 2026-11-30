@@ -1829,7 +1829,7 @@ select option {
 }
 
 /* =========================================================
-   ADMIN PROFILE POPOVER (TOPBAR AVATAR)
+   ADMIN PROFILE POPOVER (TOPBAR AVATAR) & AVATAR UPLOADER
    ========================================================= */
 .topbar .user {
     cursor: pointer;
@@ -1882,7 +1882,15 @@ select option {
     font-weight: 700;
     display: grid;
     place-items: center;
+    overflow: hidden;
     flex-shrink: 0;
+}
+
+.admin-profile-av img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
 }
 
 .admin-profile-meta {
@@ -1966,8 +1974,134 @@ select option {
     background: #fef2f2;
 }
 
+.avatar-uploader {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    margin-bottom: 14px;
+}
+
+.avatar-preview {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background: var(--blue-soft);
+    color: var(--navy-800);
+    border: 2px solid #d5e3fb;
+    font-size: 20px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.avatar-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.avatar-uploader-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.avatar-uploader-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.btn-avatar-pick,
+.btn-avatar-remove {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-avatar-pick {
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    color: var(--text-main);
+}
+
+.btn-avatar-pick:hover {
+    background: #f1f5f9;
+}
+
+.btn-avatar-remove {
+    background: transparent;
+    border: 1px solid #fecaca;
+    color: #dc2626;
+}
+
+.btn-avatar-remove:hover {
+    background: #fef2f2;
+}
+
+.avatar-uploader-hint {
+    font-size: 11.5px;
+    color: var(--muted);
+}
+
+/* Foto Profil pada Halaman Pengaturan Admin */
+#dispAvatar,
+.pengaturan-avatar-img {
+    border-radius: 50%;
+}
+
+.pengaturan-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
 @media (max-width: 640px) {
     .admin-profile-pop {
         right: 12px;
+    }
+    
+    .filter-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .filter-grid .field input,
+    .filter-grid .field select {
+        font-size: 16px;
+    }
+
+    .filter-note {
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 4px;
+    }
+
+    .tab {
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .summary-table {
+        min-width: 580px;
     }
 }

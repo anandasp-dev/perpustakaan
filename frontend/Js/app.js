@@ -6,6 +6,7 @@
 
   const STORAGE_KEY = "unindra_library_state_v1";
   const MEMBER_READ_NOTIFS_PREFIX = "keyto_member_read_notifs_";
+  const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
   const DEFAULT_STATE = {
     isLoggedIn: false,
@@ -17,6 +18,7 @@
       prodi: "Belum diisi",
       email: "-",
       phone: "Belum ditambahkan",
+      avatar: "",
       status: "Anggota",
       visits: 0,
       visitsThisMonth: 0,
@@ -32,6 +34,7 @@
 
   let state = loadState();
   let pendingRenewLoanId = null;
+  let pendingProfileAvatar = undefined; // undefined = tidak berubah, null = hapus, string = Data URL baru
   let currentHomeCategory = "All";
   let currentBooksCategory = "All";
   let currentBooksQuery = "";
@@ -93,6 +96,53 @@
     if (/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(raw)) return raw;
     if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return fallback || "";
     return raw;
+  }
+
+  function renderAvatarCircle(el, avatarUrl, fallbackContent, isHtmlFallback) {
+    if (!el) return;
+    const src = safeUrl(avatarUrl);
+    if (src) {
+      el.innerHTML = `<img src="${esc(src)}" alt="Foto Profil" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />`;
+    } else if (isHtmlFallback) {
+      el.innerHTML = fallbackContent;
+    } else {
+      el.textContent = fallbackContent;
+    }
+  }
+
+  function compressSquareAvatar(file, size) {
+    return new Promise(function (resolve, reject) {
+      if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+        reject(new Error("Foto profil harus berformat JPG, PNG, atau WEBP."));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = function () {
+        reject(new Error("Gagal membaca berkas gambar."));
+      };
+      reader.onload = function () {
+        const img = new Image();
+        img.onerror = function () {
+          reject(new Error("Berkas bukan gambar yang valid."));
+        };
+        img.onload = function () {
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+
+          const side = Math.min(img.width, img.height);
+          const sx = (img.width - side) / 2;
+          const sy = (img.height - side) / 2;
+
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+          const outMime = file.type === "image/png" ? "image/png" : "image/jpeg";
+          resolve(canvas.toDataURL(outMime, 0.85));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   function buildPageUrl(pageName, queryString) {
@@ -255,12 +305,10 @@
     });
   }
 
-  // Tombol burger untuk layar kecil: disisipkan lewat JS ke kanan foto profil,
-  // jadi HTML keempat halaman member tidak perlu diubah.
   function setupMobileMenu() {
     const navbar = document.querySelector(".navbar");
     const kanan = document.querySelector(".nav-right");
-    if (!navbar || !kanan || document.getElementById("nav-burger")) return;   // cukup dibuat sekali
+    if (!navbar || !kanan || document.getElementById("nav-burger")) return;
 
     const tombol = document.createElement("button");
     tombol.type = "button";
@@ -276,7 +324,7 @@
       '<svg class="icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" ' +
         'stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
         '<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
-    kanan.appendChild(tombol);   // paling akhir = di kanan foto profil
+    kanan.appendChild(tombol);
 
     function setBuka(buka) {
       navbar.classList.toggle("menu-open", buka);
@@ -286,7 +334,7 @@
 
     tombol.addEventListener("click", function (e) {
       e.stopPropagation();
-      const dropdown = document.getElementById("notif-dropdown");   // jangan tumpang tindih dengan lonceng
+      const dropdown = document.getElementById("notif-dropdown");
       if (dropdown) dropdown.classList.add("hidden");
       setBuka(!navbar.classList.contains("menu-open"));
     });
@@ -294,20 +342,13 @@
     const lonceng = document.getElementById("notif-bell-btn");
     if (lonceng) lonceng.addEventListener("click", function () { setBuka(false); });
 
-    // klik di mana saja selain tombol burger, atau tekan Escape -> menu menutup
     document.addEventListener("click", function () { setBuka(false); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") setBuka(false); });
 
-    // layar diputar atau dilebarkan sampai menu biasa tampil lagi -> pastikan keadaan tertutup
-    window.matchMedia("(min-width: 821px)").addEventListener("change", function (e) {
-      if (e.matches) setBuka(false);
-    });
-    // layar diputar atau dilebarkan sampai menu biasa tampil lagi -> pastikan keadaan tertutup
     window.matchMedia("(min-width: 821px)").addEventListener("change", function (e) {
       if (e.matches) setBuka(false);
     });
 
-    // Gesture swipe kiri untuk membuka menu & swipe kanan untuk menutup menu (layar <= 820px)
     let touchStartX = 0;
     let touchStartY = 0;
     let touchBlocked = false;
@@ -357,7 +398,7 @@
 
     const avatarChip = document.getElementById("navbar-avatar");
     if (avatarChip) {
-      avatarChip.textContent = getInitials(state.user.fullName);
+      renderAvatarCircle(avatarChip, state.user.avatar, getInitials(state.user.fullName), false);
     }
 
     const dropTitle = document.querySelector("#notif-dropdown .notif-drop-title");
@@ -833,8 +874,6 @@
   const homeMobileMq = window.matchMedia("(max-width: 720px)");
 
   function renderLoanHistoryItemHTML(item) {
-    // Gunakan fungsi pembuat card/row riwayat yang sudah ada di app_5.js
-    // Misalnya createLoanHistoryCardHTML(item) atau return string HTML item riwayat
     return createHistoryCardHTML(item);
   }
 
@@ -903,7 +942,6 @@
 
   function getHomePageSize() {
     return homeMobileMq.matches ? HOME_MOBILE_PAGE_SIZE : HOME_DESKTOP_PAGE_SIZE;
-    
   }
 
   function renderHomeCatalog() {
@@ -915,7 +953,6 @@
       return book.category.toLowerCase() === currentHomeCategory.toLowerCase();
     });
 
-    // Hapus bar pagination lama sebelum render ulang agar tidak dobel
     const existingPager = document.getElementById("home-books-pagination");
     if (existingPager) existingPager.remove();
 
@@ -929,7 +966,6 @@
 
     const pageSize = getHomePageSize();
 
-    // Jika jumlah buku tidak melebihi batas halaman, tampilkan semua tanpa pagination
     if (filtered.length <= pageSize) {
       grid.innerHTML = filtered.map((b) => createBookCardHTML(b, false)).join("");
       return;
@@ -1049,50 +1085,33 @@
     renderBooksCatalogAndLoans();
   }
 
-
   function renderBooksCatalogPage(books, emptyMessage) {
-  const grid = document.getElementById("books-catalog-grid");
-  if (!grid) return;
+    const grid = document.getElementById("books-catalog-grid");
+    if (!grid) return;
 
-    // Hapus pagination sebelumnya
-    const oldPager = document.getElementById(
-      "books-catalog-pagination"
-    );
-
+    const oldPager = document.getElementById("books-catalog-pagination");
     if (oldPager) oldPager.remove();
 
     if (books.length === 0) {
-      grid.innerHTML =
-        `<p class="section-meta">${emptyMessage}</p>`;
+      grid.innerHTML = `<p class="section-meta">${emptyMessage}</p>`;
       return;
     }
 
     const pageSize = getBooksPageSize();
     const totalPages = Math.ceil(books.length / pageSize);
 
-    // Pastikan halaman masih valid
-    currentBooksPage = Math.min(
-      Math.max(currentBooksPage, 1),
-      totalPages
-    );
+    currentBooksPage = Math.min(Math.max(currentBooksPage, 1), totalPages);
 
     const startIndex = (currentBooksPage - 1) * pageSize;
+    const pageBooks = books.slice(startIndex, startIndex + pageSize);
 
-    const pageBooks = books.slice(
-      startIndex,
-      startIndex + pageSize
-    );
-
-    // Render buku pada halaman aktif
     grid.innerHTML = pageBooks
       .map(book => createBookCardHTML(book, true))
       .join("");
 
-    // Tidak perlu pagination jika hanya satu halaman
     if (totalPages <= 1) return;
 
     const pager = document.createElement("div");
-
     pager.id = "books-catalog-pagination";
     pager.className = "books-catalog-pagination";
 
@@ -1125,15 +1144,11 @@
     if (window.lucide) lucide.createIcons();
   }
 
-  // Fungsi tombol pagination
-  window.changeBooksCatalogPage = function(page) {
+  window.changeBooksCatalogPage = function (page) {
     currentBooksPage = page;
     renderBooksCatalogAndLoans();
 
-    const heading = document.getElementById(
-      "books-catalog-heading"
-    );
-
+    const heading = document.getElementById("books-catalog-heading");
     if (heading) {
       heading.scrollIntoView({
         behavior: "smooth",
@@ -1142,17 +1157,14 @@
     }
   };
 
-  // Sesuaikan jumlah buku ketika ukuran layar berubah
-  booksMobileMq.addEventListener("change", function() {
+  booksMobileMq.addEventListener("change", function () {
     currentBooksPage = 1;
     renderBooksCatalogAndLoans();
   });
 
-
   function renderBooksCatalogAndLoans() {
     const catalogSection = document.getElementById("books-catalog-section");
     const catalogHeading = document.getElementById("books-catalog-heading");
-    const catalogGrid = document.getElementById("books-catalog-grid");
     const oldPager = document.getElementById("books-catalog-pagination");
 
     if (oldPager) oldPager.remove();
@@ -1242,7 +1254,7 @@
     currentBooksCategory = category;
     currentBooksPage = 1;
     currentBooksQuery = "";
-    
+
     const searchInput = document.getElementById("books-search-input");
     if (searchInput) searchInput.value = "";
 
@@ -1386,12 +1398,10 @@
   // =========================================================
   // PAGE: PINJAMAN SAYA (pinjaman.html)
   // =========================================================
-    
   function initLoansPage() {
     const activeStatEl = document.getElementById("loans-stat-active");
     const monthlyStatEl = document.getElementById("loans-stat-monthly");
     const activeGrid = document.getElementById("loans-active-grid");
-
 
     if (activeStatEl) activeStatEl.textContent = padTwo(state.activeLoans.length);
     if (monthlyStatEl) monthlyStatEl.textContent = padTwo(state.user.monthlyBorrowed);
@@ -1403,8 +1413,6 @@
           : `<p class="section-meta">Belum ada pinjaman aktif saat ini.</p>`;
     }
 
-
-
     renderMonthlyStatCards();
     currentLoanHistoryPage = 1;
     renderLoanHistorySection();
@@ -1415,6 +1423,7 @@
   // =========================================================
   function initProfilePage() {
     const bannerEl = document.getElementById("profile-updated-banner");
+    const heroAvatarEl = document.getElementById("profile-hero-avatar");
     const headerNameEl = document.getElementById("profile-header-name");
     const headerRoleEl = document.getElementById("profile-header-role");
     const npmEl = document.getElementById("profile-npm");
@@ -1423,6 +1432,16 @@
     const fullNameEl = document.getElementById("profile-fullname");
     const emailEl = document.getElementById("profile-email");
     const memberIdEl = document.getElementById("profile-member-id");
+
+    const defaultHeroSvg =
+      '<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">' +
+      '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>' +
+      '<circle cx="12" cy="7" r="4"></circle>' +
+      "</svg>";
+
+    if (heroAvatarEl) {
+      renderAvatarCircle(heroAvatarEl, state.user.avatar, defaultHeroSvg, true);
+    }
 
     if (bannerEl) {
       bannerEl.textContent = "Profil berhasil diperbarui";
@@ -1448,6 +1467,17 @@
     const emailInput = document.getElementById("edit-email");
     const phoneInput = document.getElementById("edit-phone");
     const prodiInput = document.getElementById("edit-prodi");
+    const avatarPreview = document.getElementById("edit-avatar-preview");
+    const removeAvatarBtn = document.getElementById("btn-remove-avatar");
+
+    pendingProfileAvatar = undefined;
+
+    if (avatarPreview) {
+      renderAvatarCircle(avatarPreview, state.user.avatar, getInitials(state.user.fullName), false);
+    }
+    if (removeAvatarBtn) {
+      removeAvatarBtn.classList.toggle("hidden", !state.user.avatar);
+    }
 
     if (nameInput) nameInput.value = state.user.fullName;
     if (emailInput) emailInput.value = state.user.email === "-" ? "" : state.user.email;
@@ -1458,6 +1488,35 @@
       prodiInput.value = state.user.prodi === "Belum diisi" ? "" : state.user.prodi;
     }
     openModal("modal-edit-profile");
+  };
+
+  window.handleProfileAvatarChange = async function (input) {
+    const file = input && input.files ? input.files[0] : null;
+    if (!file) return;
+
+    try {
+      const dataUrl = await compressSquareAvatar(file, 360);
+      pendingProfileAvatar = dataUrl;
+      const preview = document.getElementById("edit-avatar-preview");
+      const removeBtn = document.getElementById("btn-remove-avatar");
+      if (preview) renderAvatarCircle(preview, dataUrl, getInitials(state.user.fullName), false);
+      if (removeBtn) removeBtn.classList.remove("hidden");
+    } catch (err) {
+      showToast(err.message || "Gagal memproses foto profil.");
+    } finally {
+      input.value = "";
+    }
+  };
+
+  window.handleRemoveProfileAvatar = function () {
+    pendingProfileAvatar = null;
+    const nameInput = document.getElementById("edit-fullname");
+    const currentName = nameInput ? nameInput.value.trim() : state.user.fullName;
+    const preview = document.getElementById("edit-avatar-preview");
+    const removeBtn = document.getElementById("btn-remove-avatar");
+
+    if (preview) renderAvatarCircle(preview, "", getInitials(currentName), false);
+    if (removeBtn) removeBtn.classList.add("hidden");
   };
 
   window.handleSaveProfile = async function (e) {
@@ -1476,17 +1535,25 @@
       return;
     }
 
+    const payload = {
+      name: nameVal,
+      email: emailVal,
+      phone: phoneVal,
+      prodi: prodiVal,
+      program_study: prodiVal
+    };
+    if (pendingProfileAvatar === null) {
+      payload.remove_avatar = true;
+    } else if (typeof pendingProfileAvatar === "string") {
+      payload.avatar = pendingProfileAvatar;
+    }
+
     const tombol = e.target.querySelector('button[type="submit"]');
     if (tombol) tombol.disabled = true;
 
     try {
-      await window.LibraryApi.updateProfile({
-        name: nameVal,
-        email: emailVal,
-        phone: phoneVal,
-        prodi: prodiVal,
-        program_study: prodiVal
-      });
+      await window.LibraryApi.updateProfile(payload);
+      pendingProfileAvatar = undefined;
       await syncCatalogAndLoansFromApi();
       state.profileUpdatedDemo = true;
       closeModal("modal-edit-profile");
@@ -1539,6 +1606,7 @@
       state.user.email = p.email;
       state.user.phone = p.phone || "Belum ditambahkan";
       state.user.prodi = p.prodi || p.program_study || "Belum diisi";
+      state.user.avatar = p.avatar || "";
       state.user.status = "Anggota";
       state.user.visitsThisMonth = p.visits_this_month;
 

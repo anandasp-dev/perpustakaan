@@ -5,8 +5,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Profile — Keyto Library</title>
-  
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
+
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -86,7 +86,7 @@
 
         <!-- Kartu Identitas Utama -->
         <section class="profile-hero-card">
-          <div class="profile-photo-circle" aria-hidden="true">
+          <div class="profile-photo-circle" id="profile-hero-avatar" aria-hidden="true">
             <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
               <circle cx="12" cy="7" r="4"></circle>
@@ -164,13 +164,28 @@
     <div class="modal-card">
       <h3 class="modal-title">Edit profil</h3>
       <p class="modal-desc">
-        Perbarui informasi pribadi Anda. NPM dan Member ID tetap.
+        Perbarui foto dan informasi pribadi Anda. NPM dan Member ID tetap.
       </p>
 
       <form onsubmit="handleSaveProfile(event)" class="profile-modal-form">
+        <!-- Upload & Preview Foto Profil -->
+        <div class="profile-avatar-uploader">
+          <div class="profile-avatar-preview" id="edit-avatar-preview">MB</div>
+          <div class="profile-avatar-uploader-info">
+            <div class="profile-avatar-uploader-actions">
+              <label for="edit-avatar-input" class="btn-avatar-upload">Pilih Foto</label>
+              <button type="button" class="btn-avatar-delete hidden" id="btn-remove-avatar"
+                onclick="handleRemoveProfileAvatar()">Hapus Foto</button>
+              <input type="file" id="edit-avatar-input" accept="image/jpeg,image/png,image/webp"
+                onchange="handleProfileAvatarChange(this)" hidden />
+            </div>
+            <p class="profile-avatar-hint">JPG, PNG, atau WEBP. Otomatis dikompres &amp; dipotong persegi.</p>
+          </div>
+        </div>
+
         <div class="modal-field-group">
           <label for="edit-fullname">Full Name</label>
-          <input type="text" id="edit-fullname" placeholder="Masukkan nama lengkap" required />
+          <input type="text" id="edit-fullname" name="name" placeholder="Masukkan nama lengkap" required />
         </div>
 
         <div class="modal-field-group">
@@ -199,12 +214,12 @@
 
         <div class="modal-field-group">
           <label for="edit-email">Email</label>
-          <input type="email" id="edit-email" placeholder="Masukkan email" required />
+          <input type="email" id="edit-email" name="email" placeholder="Masukkan email" required />
         </div>
 
         <div class="modal-field-group">
           <label for="edit-phone">Phone Number</label>
-          <input type="tel" id="edit-phone" placeholder="08xxxxxxxxxx" maxlength="13" inputmode="numeric" />
+          <input type="tel" id="edit-phone" name="phone" placeholder="08xxxxxxxxxx" maxlength="13" inputmode="numeric" />
         </div>
 
         <div class="modal-actions-stack">

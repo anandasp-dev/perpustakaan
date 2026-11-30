@@ -180,7 +180,7 @@
       isi(kartuKoleksi.querySelector(".donut-center b"), angka(data.total_copies));
       const angkaLegend = kartuKoleksi.querySelectorAll(".legend > div b");
       [tersedia, dipinjam, perawatan].forEach(function (n, i) { isi(angkaLegend[i], angka(n)); });
-      isi(kartuKoleksi.querySelector(".meta"), "Stok langsung \u2022 " + tglPanjang(sekarang));
+      isi(kartuKoleksi.querySelector(".meta"), "Stok koleksi \u2022 " + tglPanjang(tgl));
     }
 
     // 4) layanan pemakaian, ringkasan anggota, peringatan terlambat
