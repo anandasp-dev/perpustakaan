@@ -48,17 +48,12 @@
     if (window.innerWidth > 960) closeSidebar();
   });
 
-  function keyFromUrl() {
-    const key = new URLSearchParams(window.location.search).get("page");
-    return hasPage(key) ? key : DEFAULT_PAGE;
-  }
-
   function toastShell(teks, galat) {
     let kotak = document.getElementById("admin-toast");
     if (!kotak) {
       kotak = document.createElement("div");
       kotak.id = "admin-toast";
-      kotak.style.cssText = "position:fixed;right:24px;bottom:24px;z-index:9999;padding:12px 18px;" +
+      kotak.style.cssText = "position:fixed;right:24px;bottom:24px;z-index:10100;padding:12px 18px;" +
         "border-radius:12px;font-size:13px;font-weight:600;color:#fff;max-width:360px;" +
         "box-shadow:0 8px 24px rgba(15,23,42,.25);transition:opacity .25s;opacity:0;";
       document.body.appendChild(kotak);
@@ -106,54 +101,189 @@
     return null;
   }
 
-  // ---------------- Modal Profil Admin ----------------
-  const profileBtn = document.getElementById("openAdminProfile");
-  const profileModal = document.getElementById("adminProfileModal");
-  const profileForm = document.getElementById("adminProfileForm");
-
-  function toggleSandiModal(tampil) {
-    ["sandiLama", "sandiBaru", "sandiKonfirmasi"].forEach(function (id) {
-      const el = document.getElementById(id);
-      if (el) el.type = tampil ? "text" : "password";
-    });
+  // ---------------- Modal Portal (Pastikan Modal Selalu di Atas Topbar & Tengah Layar) ----------------
+  function isModalShown(el) {
+    if (!el) return false;
+    if (el.classList.contains("show") || el.classList.contains("open") || el.classList.contains("active")) {
+      return true;
+    }
+    const inlineDisp = el.style && el.style.display;
+    return Boolean(inlineDisp && inlineDisp !== "none");
   }
 
-  function openProfileModal() {
-    if (!profileModal) return;
-    const p = currentProfile;
-    if (p) {
-      const setVal = function (id, val) {
-        const el = document.getElementById(id);
-        if (el) el.value = val || "";
-      };
-      setVal("nama", p.name);
-      setVal("npm", p.npm);
-      setVal("email", p.email);
-      setVal("telepon", p.phone);
-      setVal("prodi", p.program_study || p.prodi || "");
+  function tutupModalOverlay(overlay) {
+    if (!overlay) return;
+    overlay.classList.remove("show", "open", "active");
+    if (overlay.style && overlay.style.display && overlay.style.display !== "none") {
+      overlay.style.display = "none";
+    }
+  }
+
+  function sinkronModalOverlay(overlay) {
+    if (!overlay) return;
+    if (isModalShown(overlay)) {
+      if (overlay.parentNode !== document.body) {
+        if (view && view.contains(overlay)) {
+          overlay.dataset.fromPageView = "1";
+        }
+        document.body.appendChild(overlay);
+      }
+      if (overlay.style.display === "block") {
+        overlay.style.display = "flex";
+      }
+    }
+  }
+
+  // Fallback jika tombol silang / Batal memakai event delegation di dalam #pageView
+  document.addEventListener("click", function (e) {
+    const overlay = e.target.closest(".modal-overlay");
+    if (!overlay) return;
+    const closeTrigger = e.target.closest("[data-close], .modal-close, .close-modal");
+    const btn = e.target.closest("button");
+    const isBatalBtn = btn && btn.type === "button" && /^batal$/i.test(btn.textContent.trim());
+    if (closeTrigger || isBatalBtn) {
+      setTimeout(function () {
+        if (isModalShown(overlay)) tutupModalOverlay(overlay);
+      }, 0);
+    }
+  });
+
+  const modalObserver = new MutationObserver(function (mutations) {
+    for (let i = 0; i < mutations.length; i++) {
+      const m = mutations[i];
+      if (m.type === "attributes" && m.target && m.target.classList && m.target.classList.contains("modal-overlay")) {
+        sinkronModalOverlay(m.target);
+      } else if (m.type === "childList" && m.addedNodes.length > 0) {
+        document.querySelectorAll(".modal-overlay").forEach(sinkronModalOverlay);
+      }
+    }
+  });
+
+  modalObserver.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["class", "style"]
+  });
+
+  // ---------------- Popover Profil Admin (Topbar Kanan Atas) ----------------
+  const profileBtn = document.getElementById("openAdminProfile") || document.querySelector(".topbar .user");
+
+  function escHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function pastikanProfilePop() {
+    let pop = document.getElementById("adminProfilePop");
+    if (!pop) {
+      pop = document.createElement("div");
+      pop.id = "adminProfilePop";
+      pop.className = "admin-profile-pop";
+      pop.setAttribute("role", "dialog");
+      pop.setAttribute("aria-label", "Menu Profil");
+      document.body.appendChild(pop);
+    }
+    return pop;
+  }
+
+  function tutupProfilePop() {
+    const pop = document.getElementById("adminProfilePop");
+    if (pop) pop.classList.remove("open");
+  }
+
+  function posisikanProfilePop(trigger, pop) {
+    if (!trigger || !pop) return;
+    const rect = trigger.getBoundingClientRect();
+    const right = Math.max(12, window.innerWidth - rect.right);
+    pop.style.top = rect.bottom + 10 + "px";
+    pop.style.right = right + "px";
+  }
+
+  function renderProfilePop() {
+    const pop = pastikanProfilePop();
+    const p = currentProfile || {};
+    const nama = p.name || "Admin";
+    const infoSingkat = p.email || p.npm || "Perpustakaan Keyto";
+    const roleLabel = p.role === "admin" ? "Admin" : "Anggota";
+    const inisial = getInitials(nama);
+
+    pop.innerHTML =
+      '<div class="admin-profile-summary">' +
+        '<div class="admin-profile-av">' + escHtml(inisial) + '</div>' +
+        '<div class="admin-profile-meta">' +
+          '<div class="admin-profile-name">' + escHtml(nama) + '</div>' +
+          '<div class="admin-profile-sub">' + escHtml(infoSingkat) + '</div>' +
+          '<span class="admin-profile-role">' + escHtml(roleLabel) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="admin-profile-actions">' +
+        '<button type="button" class="admin-profile-btn" id="btnPopEditProfil">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>' +
+          '</svg>' +
+          '<span>Edit Profil</span>' +
+        '</button>' +
+        '<button type="button" class="admin-profile-btn is-danger" id="btnPopLogout">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>' +
+          '</svg>' +
+          '<span>Logout</span>' +
+        '</button>' +
+      '</div>';
+
+    const btnEdit = pop.querySelector("#btnPopEditProfil");
+    if (btnEdit) {
+      btnEdit.addEventListener("click", function (e) {
+        e.stopPropagation();
+        tutupProfilePop();
+        closeSidebar();
+        if (keyFromUrl() !== "pengaturan") {
+          history.pushState({}, "", "?page=pengaturan");
+          loadPage("pengaturan");
+        }
+      });
     }
 
-    ["sandiLama", "sandiBaru", "sandiKonfirmasi"].forEach(function (id) {
-      const el = document.getElementById(id);
-      if (el) el.value = "";
-    });
-
-    const showPwCheck = document.getElementById("showPassword");
-    if (showPwCheck) showPwCheck.checked = false;
-    toggleSandiModal(false);
-
-    profileModal.classList.add("show");
-  }
-
-  function closeProfileModal() {
-    if (profileModal) profileModal.classList.remove("show");
+    const btnOut = pop.querySelector("#btnPopLogout");
+    if (btnOut) {
+      btnOut.addEventListener("click", async function (e) {
+        e.stopPropagation();
+        tutupProfilePop();
+        closeSidebar();
+        try {
+          await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+        } catch (error) {}
+        window.location.href = "/index";
+      });
+    }
   }
 
   if (profileBtn) {
-    profileBtn.addEventListener("click", async function () {
-      if (!currentProfile) await syncProfile();
-      openProfileModal();
+    profileBtn.addEventListener("click", async function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const notifPop = document.getElementById("adminNotifPop");
+      if (notifPop) notifPop.classList.remove("open");
+
+      const pop = pastikanProfilePop();
+      const akanBuka = !pop.classList.contains("open");
+      if (akanBuka) {
+        renderProfilePop();
+        posisikanProfilePop(profileBtn, pop);
+        pop.classList.add("open");
+        if (!currentProfile) {
+          await syncProfile();
+          if (pop.classList.contains("open")) renderProfilePop();
+        }
+      } else {
+        tutupProfilePop();
+      }
     });
+
     profileBtn.addEventListener("keydown", function (e) {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
@@ -162,152 +292,32 @@
     });
   }
 
-  if (profileModal) {
-    profileModal.querySelectorAll("[data-close]").forEach(function (btn) {
-      btn.addEventListener("click", closeProfileModal);
-    });
-    profileModal.addEventListener("click", function (e) {
-      if (e.target === profileModal) closeProfileModal();
-    });
-  }
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest("#adminProfilePop") && !e.target.closest("#openAdminProfile, .topbar .user")) {
+      tutupProfilePop();
+    }
+  });
+
+  window.addEventListener("resize", function () {
+    const pop = document.getElementById("adminProfilePop");
+    if (pop && pop.classList.contains("open") && profileBtn) {
+      posisikanProfilePop(profileBtn, pop);
+    }
+  });
 
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
       closeSidebar();
-      if (profileModal && profileModal.classList.contains("show")) {
-        closeProfileModal();
-      }
+      tutupProfilePop();
     }
   });
 
-  // Hanya angka di kolom NPM & Nomor Telepon
-  const npmInput = document.getElementById("npm");
-  if (npmInput) {
-    npmInput.addEventListener("input", function (e) {
-      e.target.value = e.target.value.replace(/\D/g, "").slice(0, 12);
-    });
-  }
-
-  const teleponInput = document.getElementById("telepon");
-  if (teleponInput) {
-    teleponInput.addEventListener("input", function (e) {
-      e.target.value = e.target.value.replace(/\D/g, "").slice(0, 13);
-    });
-  }
-
-  // Checkbox tampilkan/sembunyikan kata sandi
-  const showPasswordCheck = document.getElementById("showPassword");
-  if (showPasswordCheck) {
-    showPasswordCheck.addEventListener("change", function () {
-      toggleSandiModal(showPasswordCheck.checked);
-    });
-  }
-
-  if (profileForm) {
-    profileForm.addEventListener("submit", async function (e) {
-      e.preventDefault();
-      const nama = document.getElementById("nama").value.trim();
-      const npm = document.getElementById("npm").value.trim();
-      const email = document.getElementById("email").value.trim();
-      const phone = document.getElementById("telepon").value.trim();
-      const prodi = document.getElementById("prodi").value.trim();
-
-      if (nama.length < 3) {
-        toastShell("Nama lengkap minimal 3 karakter.", true);
-        return;
-      }
-      if (!/^[0-9]{12}$/.test(npm)) {
-        toastShell("NPM harus 12 digit angka.", true);
-        return;
-      }
-      if (phone && !/^08[0-9]{8,11}$/.test(phone)) {
-        toastShell("Nomor HP harus diawali 08 dan terdiri dari 10-13 digit angka.", true);
-        return;
-      }
-
-      const curPw = document.getElementById("sandiLama").value;
-      const newPw = document.getElementById("sandiBaru").value;
-      const confPw = document.getElementById("sandiKonfirmasi").value;
-      const inginUbahPw = Boolean(curPw || newPw || confPw);
-
-      if (inginUbahPw) {
-        if (!curPw) {
-          toastShell("Masukkan kata sandi saat ini terlebih dahulu.", true);
-          return;
-        }
-        if (newPw.length < 8) {
-          toastShell("Kata sandi baru minimal 8 karakter.", true);
-          return;
-        }
-        if (newPw !== confPw) {
-          toastShell("Konfirmasi kata sandi baru tidak cocok.", true);
-          return;
-        }
-      }
-
-      const submitBtn = profileForm.querySelector('button[type="submit"]');
-      submitBtn.disabled = true;
-
-      try {
-        // 1. Simpan perubahan data profil umum
-        const resProf = await fetch("/api/profile", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: nama,
-            npm: npm,
-            email: email,
-            phone: phone,
-            program_study: prodi
-          })
-        });
-        if (resProf.status === 401) {
-          window.location.href = "/index";
-          return;
-        }
-        const dataProf = await resProf.json().catch(function () { return {}; });
-        if (!resProf.ok) {
-          toastShell(dataProf.message || "Gagal memperbarui profil.", true);
-          return;
-        }
-        if (dataProf.profile) {
-          renderTopbarProfile(dataProf.profile);
-        }
-
-        // 2. Jika kolom password diisi, simpan perubahan kata sandi
-        if (inginUbahPw) {
-          const resPw = await fetch("/api/profile/password", {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              current_password: curPw,
-              new_password: newPw
-            })
-          });
-          if (resPw.status === 401) {
-            window.location.href = "/index";
-            return;
-          }
-          const dataPw = await resPw.json().catch(function () { return {}; });
-          if (!resPw.ok) {
-            toastShell(dataPw.message || "Profil disimpan, tetapi kata sandi gagal diubah.", true);
-            return;
-          }
-        }
-
-        closeProfileModal();
-        toastShell(inginUbahPw ? "Profil dan kata sandi berhasil diperbarui." : "Profil berhasil diperbarui.");
-      } catch (err) {
-        toastShell("Tidak bisa terhubung ke server.", true);
-      } finally {
-        submitBtn.disabled = false;
-      }
-    });
-  }
-
   // ---------------- Navigasi Halaman SPA ----------------
+  function keyFromUrl() {
+    const key = new URLSearchParams(window.location.search).get("page");
+    return hasPage(key) ? key : DEFAULT_PAGE;
+  }
+
   function showNotice(text) {
     const p = document.createElement("p");
     p.className = "meta";
@@ -329,6 +339,10 @@
   async function loadPage(key) {
     const page = PAGES[key];
     const myLoad = ++currentLoad;
+
+    document.querySelectorAll('.modal-overlay[data-from-page-view="1"]').forEach(function (el) {
+      el.remove();
+    });
 
     document.querySelectorAll(".menu a[data-page]").forEach(function (a) {
       a.classList.toggle("active", a.dataset.page === key);
@@ -367,7 +381,6 @@
     }
   }
 
-  // Klik menu: ganti isi dan alamat tanpa reload
   document.addEventListener("click", function (e) {
     const link = e.target.closest("a[data-page]");
     if (!link || e.defaultPrevented || e.button !== 0) return;
@@ -399,7 +412,6 @@
     });
   }
 
-  // Sinkronkan profil topbar dan muat halaman awal
   syncProfile();
   const first = keyFromUrl();
   if (new URLSearchParams(window.location.search).get("page") !== first) {
@@ -564,24 +576,34 @@
         el.classList.remove("open");
         const btn = el.querySelector(".c-select-btn");
         if (btn) btn.setAttribute("aria-expanded", "false");
+        if (el._menu && el._menu.parentNode === document.body) {
+          el._menu.style.display = "none";
+          el.appendChild(el._menu);
+        }
       }
     });
   }
 
   function posisikanMenu(btn, menu) {
     const rect = btn.getBoundingClientRect();
-    const ruangBawah = window.innerHeight - rect.bottom - 12;
-    const ruangAtas = rect.top - 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const ruangBawah = vh - rect.bottom - 10;
+    const ruangAtas = rect.top - 10;
+    const lebar = Math.min(rect.width, vw - 24);
+    const kiri = Math.max(12, Math.min(rect.left, vw - lebar - 12));
 
-    menu.style.left = rect.left + "px";
-    menu.style.width = rect.width + "px";
+    menu.style.position = "fixed";
+    menu.style.left = kiri + "px";
+    menu.style.width = lebar + "px";
+    menu.style.display = "block";
 
-    if (ruangBawah >= 180 || ruangBawah >= ruangAtas) {
+    if (ruangBawah >= 160 || ruangBawah >= ruangAtas) {
       menu.style.top = rect.bottom + 6 + "px";
       menu.style.bottom = "auto";
       menu.style.maxHeight = Math.min(250, Math.max(120, ruangBawah)) + "px";
     } else {
-      menu.style.bottom = window.innerHeight - rect.top + 6 + "px";
+      menu.style.bottom = vh - rect.top + 6 + "px";
       menu.style.top = "auto";
       menu.style.maxHeight = Math.min(250, Math.max(120, ruangAtas)) + "px";
     }
@@ -590,7 +612,7 @@
   function sinkronDropdown(select, wrap) {
     const btn = wrap.querySelector(".c-select-btn");
     const btnText = wrap.querySelector(".c-select-label");
-    const menu = wrap.querySelector(".c-select-menu");
+    const menu = wrap._menu;
     const terpilih = select.options[select.selectedIndex];
 
     btn.disabled = !!select.disabled;
@@ -656,6 +678,7 @@
     const menu = document.createElement("div");
     menu.className = "c-select-menu";
     menu.setAttribute("role", "listbox");
+    wrap._menu = menu;
 
     wrap.appendChild(btn);
     wrap.appendChild(menu);
@@ -669,14 +692,14 @@
       tutupSemua(wrap);
       if (akanBuka) {
         sinkronDropdown(select, wrap);
+        document.body.appendChild(menu);
         posisikanMenu(btn, menu);
         wrap.classList.add("open");
         btn.setAttribute("aria-expanded", "true");
         const aktif = menu.querySelector(".is-selected");
         if (aktif) aktif.scrollIntoView({ block: "nearest" });
       } else {
-        wrap.classList.remove("open");
-        btn.setAttribute("aria-expanded", "false");
+        tutupSemua();
       }
     });
 
@@ -711,7 +734,12 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") tutupSemua();
   });
-  window.addEventListener("resize", function () { tutupSemua(); });
+  window.addEventListener("resize", function () {
+    const terbuka = document.querySelector(".c-select.open");
+    if (terbuka && terbuka._menu) {
+      posisikanMenu(terbuka.querySelector(".c-select-btn"), terbuka._menu);
+    }
+  });
   window.addEventListener("scroll", function (e) {
     if (e.target && e.target.closest && e.target.closest(".c-select-menu")) return;
     tutupSemua();
@@ -808,23 +836,33 @@
         el.classList.remove("open");
         const btn = el.querySelector(".c-date-btn");
         if (btn) btn.setAttribute("aria-expanded", "false");
+        if (el._pop && el._pop.parentNode === document.body) {
+          el._pop.style.display = "none";
+          el.appendChild(el._pop);
+        }
       }
     });
   }
 
   function posisikanKalender(btn, pop) {
     const rect = btn.getBoundingClientRect();
-    const popW = Math.min(304, window.innerWidth - 24);
-    const left = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
-    const ruangBawah = window.innerHeight - rect.bottom - 12;
-    const ruangAtas = rect.top - 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const popW = Math.min(304, vw - 24);
+    const left = Math.max(12, Math.min(rect.left, vw - popW - 12));
+    const ruangBawah = vh - rect.bottom - 10;
+    const ruangAtas = rect.top - 10;
 
+    pop.style.position = "fixed";
     pop.style.left = left + "px";
+    pop.style.width = popW + "px";
+    pop.style.display = "block";
+
     if (ruangBawah >= 295 || ruangBawah >= ruangAtas) {
       pop.style.top = rect.bottom + 6 + "px";
       pop.style.bottom = "auto";
     } else {
-      pop.style.bottom = window.innerHeight - rect.top + 6 + "px";
+      pop.style.bottom = vh - rect.top + 6 + "px";
       pop.style.top = "auto";
     }
   }
@@ -850,6 +888,7 @@
     const pop = document.createElement("div");
     pop.className = "c-date-pop";
     pop.setAttribute("role", "dialog");
+    wrap._pop = pop;
 
     wrap.appendChild(btn);
     wrap.appendChild(pop);
@@ -1012,18 +1051,22 @@
       const akanBuka = !wrap.classList.contains("open");
       document.querySelectorAll(".c-select.open").forEach(function (el) {
         el.classList.remove("open");
+        if (el._menu && el._menu.parentNode === document.body) {
+          el._menu.style.display = "none";
+          el.appendChild(el._menu);
+        }
       });
       tutupSemuaDate(wrap);
       if (akanBuka) {
         const cur = parseISO(getNativeVal(input)) || new Date();
         viewDate = new Date(cur.getFullYear(), cur.getMonth(), 1);
         renderKalender();
+        document.body.appendChild(pop);
         posisikanKalender(btn, pop);
         wrap.classList.add("open");
         btn.setAttribute("aria-expanded", "true");
       } else {
-        wrap.classList.remove("open");
-        btn.setAttribute("aria-expanded", "false");
+        tutupSemuaDate();
       }
     });
 
@@ -1042,7 +1085,12 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") tutupSemuaDate();
   });
-  window.addEventListener("resize", function () { tutupSemuaDate(); });
+  window.addEventListener("resize", function () {
+    const terbuka = document.querySelector(".c-date.open");
+    if (terbuka && terbuka._pop) {
+      posisikanKalender(terbuka.querySelector(".c-date-btn"), terbuka._pop);
+    }
+  });
   window.addEventListener("scroll", function (e) {
     if (e.target && e.target.closest && e.target.closest(".c-date-pop")) return;
     tutupSemuaDate();
@@ -1066,5 +1114,231 @@
     document.addEventListener("DOMContentLoaded", mulai);
   } else {
     mulai();
+  }
+})();
+
+/* =========================================================
+   ADMIN NOTIFICATION POPOVER (TOPBAR BELL)
+   ========================================================= */
+(function () {
+  "use strict";
+
+  const ICONS = {
+    book:
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>' +
+      '<path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
+    clock:
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+      '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+    user:
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>' +
+      '<circle cx="9" cy="7" r="4"/>' +
+      '<line x1="19" y1="8" x2="19" y2="14"/>' +
+      '<line x1="22" y1="11" x2="16" y2="11"/></svg>',
+    footprints:
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/>' +
+      '<path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/>' +
+      '<path d="M16 17h4"/><path d="M4 13h4"/></svg>',
+    alert:
+      '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+      '<circle cx="12" cy="12" r="10"/>' +
+      '<line x1="12" y1="8" x2="12" y2="12"/>' +
+      '<line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+  };
+
+  let items = [];
+  let unreadCount = 0;
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function ambilTombolLonceng() {
+    return document.querySelector(".topbar .bell, #notifBtn, #bellBtn");
+  }
+
+  function pastikanBadge(bell) {
+    if (!bell) return null;
+    let badge = bell.querySelector(".bell-badge");
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "bell-badge";
+      bell.appendChild(badge);
+    }
+    return badge;
+  }
+
+  function pastikanPanel() {
+    let pop = document.getElementById("adminNotifPop");
+    if (!pop) {
+      document.querySelectorAll(".notif-dropdown, .notif-panel").forEach(function (el) {
+        el.style.display = "none";
+      });
+      pop = document.createElement("div");
+      pop.id = "adminNotifPop";
+      pop.className = "admin-notif-pop";
+      pop.setAttribute("role", "dialog");
+      pop.setAttribute("aria-label", "Notifikasi");
+      document.body.appendChild(pop);
+    }
+    return pop;
+  }
+
+  function posisikanPanel(bell, pop) {
+    if (!bell || !pop || window.innerWidth <= 640) return;
+    const rect = bell.getBoundingClientRect();
+    const right = Math.max(12, window.innerWidth - rect.right);
+    pop.style.top = rect.bottom + 10 + "px";
+    pop.style.right = right + "px";
+  }
+
+  function renderPanel() {
+    const bell = ambilTombolLonceng();
+    const badge = pastikanBadge(bell);
+    if (badge) badge.classList.toggle("show", unreadCount > 0);
+
+    const pop = pastikanPanel();
+    const subText = unreadCount > 0 ? unreadCount + " belum dibaca" : "Semua sudah dibaca";
+
+    const listHtml = items.length
+      ? items.map(function (it) {
+          const tone = it.tone === "red" ? "tone-red" : (it.tone === "gray" ? "tone-gray" : "tone-blue");
+          const svg = ICONS[it.icon] || ICONS.book;
+          return (
+            '<div class="admin-notif-item' + (it.unread ? " is-unread" : "") + '" ' +
+            'data-page-target="' + esc(it.page || "") + '">' +
+              '<div class="admin-notif-ico ' + tone + '">' + svg + '</div>' +
+              '<div class="admin-notif-body">' +
+                '<div class="admin-notif-title">' + esc(it.title) + '</div>' +
+                '<div class="admin-notif-desc">' + esc(it.desc) + '</div>' +
+              '</div>' +
+              '<div class="admin-notif-meta">' +
+                '<span class="admin-notif-time">' + esc(it.time) + '</span>' +
+                (it.unread ? '<span class="admin-notif-dot" aria-hidden="true"></span>' : '') +
+              '</div>' +
+            '</div>'
+          );
+        }).join("")
+      : '<div class="admin-notif-empty">Belum ada notifikasi terbaru.</div>';
+
+    pop.innerHTML =
+      '<div class="admin-notif-head">' +
+        '<div>' +
+          '<div class="admin-notif-head-title">Notifikasi</div>' +
+          '<div class="admin-notif-head-sub">' + subText + '</div>' +
+        '</div>' +
+        '<button type="button" class="admin-notif-readall" id="adminNotifReadAll"' +
+          (unreadCount === 0 ? ' disabled' : '') + '>Tandai Semua Dibaca</button>' +
+      '</div>' +
+      '<div class="admin-notif-list">' + listHtml + '</div>';
+
+    const readAllBtn = pop.querySelector("#adminNotifReadAll");
+    if (readAllBtn) {
+      readAllBtn.addEventListener("click", async function (e) {
+        e.stopPropagation();
+        if (unreadCount === 0) return;
+        readAllBtn.disabled = true;
+        try {
+          const res = await fetch("/api/admin/notifications/read", {
+            method: "POST",
+            credentials: "same-origin"
+          });
+          if (res.ok) {
+            unreadCount = 0;
+            items = items.map(function (it) {
+              return Object.assign({}, it, { unread: false, is_read: true });
+            });
+            renderPanel();
+          }
+        } catch (err) {}
+      });
+    }
+
+    pop.querySelectorAll(".admin-notif-item").forEach(function (row) {
+      row.addEventListener("click", function (e) {
+        e.stopPropagation();
+        const targetPage = row.dataset.pageTarget;
+        pop.classList.remove("open");
+        if (targetPage) {
+          const menuLink = document.querySelector('.menu a[data-page="' + targetPage + '"]');
+          if (menuLink) menuLink.click();
+          else window.location.href = "?page=" + encodeURIComponent(targetPage);
+        }
+      });
+    });
+  }
+
+  async function muatNotifikasi() {
+    try {
+      const res = await fetch("/api/admin/notifications", { credentials: "same-origin" });
+      if (!res.ok) return;
+      const data = await res.json().catch(function () { return {}; });
+      items = Array.isArray(data.notifications) ? data.notifications : [];
+      unreadCount = Number(data.unread || 0);
+      renderPanel();
+    } catch (e) {}
+  }
+
+  function tutupNotif() {
+    const pop = document.getElementById("adminNotifPop");
+    if (pop) pop.classList.remove("open");
+  }
+
+  document.addEventListener("click", function (e) {
+    const bell = e.target.closest(".topbar .bell, #notifBtn, #bellBtn");
+    if (bell) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const pop = pastikanPanel();
+      const akanBuka = !pop.classList.contains("open");
+      if (akanBuka) {
+        renderPanel();
+        posisikanPanel(bell, pop);
+        pop.classList.add("open");
+        muatNotifikasi();
+      } else {
+        pop.classList.remove("open");
+      }
+      return;
+    }
+
+    if (!e.target.closest("#adminNotifPop")) {
+      tutupNotif();
+    }
+  }, true);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") tutupNotif();
+  });
+
+  window.addEventListener("resize", function () {
+    const pop = document.getElementById("adminNotifPop");
+    const bell = ambilTombolLonceng();
+    if (pop && pop.classList.contains("open")) {
+      posisikanPanel(bell, pop);
+    }
+  });
+
+  function init() {
+    renderPanel();
+    muatNotifikasi();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
   }
 })();
