@@ -83,6 +83,15 @@ def _ensure_deactivated_column(cur):
         )
 
 
+def _ensure_notif_seen_column(cur):
+    cur.execute("SHOW COLUMNS FROM `user` LIKE 'notif_seen_at'")
+    if cur.fetchone() is None:
+        cur.execute(
+            "ALTER TABLE `user` "
+            "ADD COLUMN notif_seen_at DATETIME NULL DEFAULT NULL"
+        )
+
+
 ALLOWED_PRODI = {
     "Bimbingan dan Konseling (S1)",
     "Pendidikan Ekonomi (S1)",
@@ -685,12 +694,199 @@ def create_loan(request):
         return error(str(exc), 409)
 
 
+def _as_dt(val):
+    if val is None:
+        return None
+    if isinstance(val, datetime):
+        return val.replace(tzinfo=None)
+    if isinstance(val, date):
+        return datetime(val.year, val.month, val.day, 0, 0, 0)
+    text = str(val).strip()
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(text[:19], fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _rel_time(dt, now):
+    if dt is None:
+        return "-"
+    diff = int((now - dt).total_seconds())
+    if diff < 60:
+        return "Baru saja"
+    if diff < 3600:
+        return f"{diff // 60} menit lalu"
+    if diff < 86400:
+        return f"{diff // 3600} jam lalu"
+    days = diff // 86400
+    if days == 1:
+        return "Kemarin"
+    if days < 7:
+        return f"{days} hari lalu"
+    return dt.strftime("%d %b %Y")
+
+
 def notifications(request):
-    return Response(200, {"notifications": [], "unread": 0})
+    from database.db import cursor
+
+    Loan.expire_stale()
+    now = _now_wib()
+    today = _today_wib()
+    tomorrow = today + timedelta(days=1)
+    uid = request.user["id"]
+
+    with cursor() as cur:
+        _ensure_notif_seen_column(cur)
+        cur.execute("SELECT notif_seen_at FROM `user` WHERE id = %s", (uid,))
+        urow = cur.fetchone()
+        seen_at = _as_dt(urow["notif_seen_at"]) if urow else None
+
+        cur.execute(
+            "SELECT p.id, p.status, p.borrowed_at, p.confirmed_at, p.due_date, p.returned_at, "
+            "u.full_name, b.title "
+            "FROM peminjaman p "
+            "JOIN `user` u ON u.id = p.user_id "
+            "JOIN buku b ON b.id = p.book_id "
+            "ORDER BY COALESCE(p.returned_at, p.confirmed_at, p.borrowed_at) DESC, p.id DESC "
+            "LIMIT 10"
+        )
+        loan_rows = cur.fetchall()
+
+        cur.execute(
+            "SELECT id, full_name, npm, created_at "
+            "FROM `user` "
+            "WHERE role = 'member' "
+            "ORDER BY created_at DESC, id DESC "
+            "LIMIT 5"
+        )
+        member_rows = cur.fetchall()
+
+        cur.execute(
+            "SELECT k.id, COALESCE(u.full_name, k.visitor_name, 'Anggota') AS name, "
+            "k.visit_date, k.purpose "
+            "FROM kunjungan k "
+            "LEFT JOIN `user` u ON u.id = k.user_id "
+            "ORDER BY DATE(k.visit_date) DESC, k.id DESC "
+            "LIMIT 5"
+        )
+        visit_rows = cur.fetchall()
+
+    raw_items = []
+
+    for r in loan_rows:
+        st = r["status"]
+        member_name = r["full_name"] or "Anggota"
+        book_title = r["title"] or "Buku"
+        due = r["due_date"]
+        if isinstance(due, datetime):
+            due = due.date()
+
+        if st == "returned":
+            dt = _as_dt(r["returned_at"] or r["confirmed_at"] or r["borrowed_at"])
+            title = "Buku dikembalikan"
+            desc = f"Pengembalian • {book_title} sudah kembali ke rak."
+            icon = "book"
+            tone = "blue"
+        elif st == "overdue" or (st == "borrowed" and due and due < today):
+            dt = _as_dt(due)
+            title = "Buku terlambat"
+            desc = f"Terlambat • {book_title} perlu diingatkan."
+            icon = "alert"
+            tone = "red"
+        elif st == "borrowed" and due and today <= due <= tomorrow:
+            dt = _as_dt(r["confirmed_at"] or r["borrowed_at"])
+            title = "Peminjaman hampir jatuh tempo"
+            kapan = "hari ini" if due == today else "besok"
+            desc = f"Segera jatuh tempo • {book_title} jatuh tempo {kapan}."
+            icon = "clock"
+            tone = "blue"
+        elif st == "pending":
+            dt = _as_dt(r["borrowed_at"])
+            title = "Permintaan peminjaman baru"
+            desc = f"Peminjaman • {member_name} mengajukan pinjaman {book_title}."
+            icon = "book"
+            tone = "blue"
+        else:
+            dt = _as_dt(r["confirmed_at"] or r["borrowed_at"])
+            title = "Peminjaman baru"
+            desc = f"Peminjaman • {member_name} meminjam {book_title}."
+            icon = "book"
+            tone = "blue"
+
+        raw_items.append({
+            "id": f"loan-{r['id']}-{st}",
+            "icon": icon,
+            "tone": tone,
+            "type": "danger" if tone == "red" else "info",
+            "title": title,
+            "desc": desc,
+            "page": "peminjaman",
+            "dt": dt,
+        })
+
+    for m in member_rows:
+        dt = _as_dt(m["created_at"])
+        name = m["full_name"] or "Anggota"
+        desc = f"Anggota • {name} bergabung di perpustakaan."
+        raw_items.append({
+            "id": f"member-{m['id']}",
+            "icon": "user",
+            "tone": "blue",
+            "type": "info",
+            "title": "Anggota baru terdaftar",
+            "desc": desc,
+            "page": "anggota",
+            "dt": dt,
+        })
+
+    for v in visit_rows:
+        dt = _as_dt(v["visit_date"])
+        name = v["name"] or "Anggota"
+        desc = f"Pengunjung • {name} check-in."
+        raw_items.append({
+            "id": f"visit-{v['id']}",
+            "icon": "footprints",
+            "tone": "gray",
+            "type": "neutral",
+            "title": "Pengunjung check-in",
+            "desc": desc,
+            "page": "pengunjung",
+            "dt": dt,
+        })
+
+    raw_items.sort(key=lambda x: x["dt"] or datetime.min, reverse=True)
+    items = []
+    unread_count = 0
+
+    for item in raw_items[:12]:
+        dt = item.pop("dt")
+        is_unread = True if seen_at is None else (dt is not None and dt > seen_at)
+        if is_unread:
+            unread_count += 1
+        item["unread"] = is_unread
+        item["is_read"] = not is_unread
+        item["time"] = _rel_time(dt, now)
+        items.append(item)
+
+    return Response(200, {
+        "notifications": items,
+        "unread": unread_count,
+    })
 
 
 def mark_notifications_read(request):
-    return Response(200, {"message": "OK"})
+    from database.db import cursor
+
+    uid = request.user["id"]
+    now = _now_wib()
+
+    with cursor() as cur:
+        _ensure_notif_seen_column(cur)
+        cur.execute("UPDATE `user` SET notif_seen_at = %s WHERE id = %s", (now, uid))
+
+    return Response(200, {"message": "OK", "unread": 0})
 
 
 VISITORS_PER_PAGE = 8

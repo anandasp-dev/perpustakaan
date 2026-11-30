@@ -1107,7 +1107,7 @@ a {
 
 /* ===== Menu burger untuk layar kecil ===== */
 .nav-burger {
-  display: none;                 /* di layar lebar tidak tampil */
+  display: none;
   align-items: center;
   justify-content: center;
   width: 40px;
@@ -1211,5 +1211,132 @@ a {
     right: 12px;
     width: auto;
     max-width: none;
+  }
+}
+
+/* =========================================================
+   CUSTOM DROPDOWN (.c-select) — LOGIN & MEMBER
+   ========================================================= */
+.c-select {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.c-select-native {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.c-select-btn {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background-color: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.c-select-btn:hover:not(:disabled) {
+  border-color: #94a3b8;
+}
+
+.c-select.open .c-select-btn {
+  border-color: var(--navy-800);
+  box-shadow: 0 0 0 3px rgba(22, 50, 92, 0.12);
+}
+
+.c-select-btn:disabled {
+  background-color: var(--surface-muted);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.c-select-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-select-label.is-placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.c-select-btn svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.c-select.open .c-select-btn svg {
+  transform: rotate(180deg);
+  color: var(--navy-800);
+}
+
+.c-select-menu {
+  position: fixed;
+  background-color: var(--surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: var(--shadow-lg);
+  z-index: 10050;
+  display: none;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.c-select-opt {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  display: block;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.c-select-opt:hover:not(:disabled) {
+  background-color: var(--surface-muted);
+}
+
+.c-select-opt.is-selected {
+  background-color: var(--blue-100);
+  color: var(--navy-800);
+  font-weight: 600;
+}
+
+.c-select-opt:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+@media (max-width: 560px) {
+  .c-select-btn {
+    font-size: 16px;
   }
 }

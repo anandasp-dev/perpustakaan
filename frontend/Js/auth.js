@@ -175,4 +175,149 @@
       button.disabled = false;
     }
   };
+
+  // ---------- Custom Dropdown (.c-select) ----------
+  const CHEVRON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<polyline points="6 9 12 15 18 9"></polyline></svg>';
+
+  function tutupSemuaSelect(kecuali) {
+    document.querySelectorAll(".c-select.open").forEach(function (el) {
+      if (el !== kecuali) {
+        el.classList.remove("open");
+        const btn = el.querySelector(".c-select-btn");
+        if (btn) btn.setAttribute("aria-expanded", "false");
+        if (el._menu && el._menu.parentNode === document.body) {
+          el._menu.style.display = "none";
+          el.appendChild(el._menu);
+        }
+      }
+    });
+  }
+
+  function posisikanMenu(btn, menu) {
+    const rect = btn.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const ruangBawah = vh - rect.bottom - 10;
+    const ruangAtas = rect.top - 10;
+    const lebar = Math.min(rect.width, vw - 24);
+    const kiri = Math.max(12, Math.min(rect.left, vw - lebar - 12));
+
+    menu.style.position = "fixed";
+    menu.style.left = kiri + "px";
+    menu.style.width = lebar + "px";
+    menu.style.display = "block";
+
+    if (ruangBawah >= 160 || ruangBawah >= ruangAtas) {
+      menu.style.top = rect.bottom + 6 + "px";
+      menu.style.bottom = "auto";
+      menu.style.maxHeight = Math.min(250, Math.max(120, ruangBawah)) + "px";
+    } else {
+      menu.style.bottom = vh - rect.top + 6 + "px";
+      menu.style.top = "auto";
+      menu.style.maxHeight = Math.min(250, Math.max(120, ruangAtas)) + "px";
+    }
+  }
+
+  function sinkronDropdown(select, wrap) {
+    const btn = wrap.querySelector(".c-select-btn");
+    const btnText = wrap.querySelector(".c-select-label");
+    const menu = wrap._menu;
+    const terpilih = select.options[select.selectedIndex];
+
+    btn.disabled = !!select.disabled;
+    btnText.textContent = terpilih ? terpilih.textContent : "";
+    btnText.classList.toggle("is-placeholder", !terpilih || terpilih.value === "");
+
+    menu.innerHTML = "";
+    Array.from(select.options).forEach(function (opt, idx) {
+      if (opt.hidden) return;
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "c-select-opt" + (idx === select.selectedIndex ? " is-selected" : "");
+      item.textContent = opt.textContent;
+      item.disabled = !!opt.disabled;
+      item.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (opt.disabled) return;
+        if (select.selectedIndex !== idx) {
+          select.selectedIndex = idx;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        sinkronDropdown(select, wrap);
+        tutupSemuaSelect();
+      });
+      menu.appendChild(item);
+    });
+  }
+
+  function tingkatkanSelect(select) {
+    if (!select || select.dataset.cSelectInit === "1" || select.multiple) return;
+    select.dataset.cSelectInit = "1";
+
+    const wrap = document.createElement("div");
+    wrap.className = "c-select";
+
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(select);
+    select.classList.add("c-select-native");
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "c-select-btn";
+    btn.setAttribute("aria-haspopup", "listbox");
+    btn.setAttribute("aria-expanded", "false");
+    btn.innerHTML = '<span class="c-select-label"></span>' + CHEVRON;
+
+    const menu = document.createElement("div");
+    menu.className = "c-select-menu";
+    menu.setAttribute("role", "listbox");
+    wrap._menu = menu;
+
+    wrap.appendChild(btn);
+    wrap.appendChild(menu);
+
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (btn.disabled) return;
+      const akanBuka = !wrap.classList.contains("open");
+      tutupSemuaSelect(wrap);
+      if (akanBuka) {
+        sinkronDropdown(select, wrap);
+        document.body.appendChild(menu);
+        posisikanMenu(btn, menu);
+        wrap.classList.add("open");
+        btn.setAttribute("aria-expanded", "true");
+        const aktif = menu.querySelector(".is-selected");
+        if (aktif) aktif.scrollIntoView({ block: "nearest" });
+      } else {
+        tutupSemuaSelect();
+      }
+    });
+
+    select.addEventListener("change", function () {
+      sinkronDropdown(select, wrap);
+    });
+
+    sinkronDropdown(select, wrap);
+  }
+
+  document.addEventListener("click", function () { tutupSemuaSelect(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") tutupSemuaSelect();
+  });
+  window.addEventListener("resize", function () {
+    const terbuka = document.querySelector(".c-select.open");
+    if (terbuka && terbuka._menu) {
+      posisikanMenu(terbuka.querySelector(".c-select-btn"), terbuka._menu);
+    }
+  });
+  window.addEventListener("scroll", function (e) {
+    if (e.target && e.target.closest && e.target.closest(".c-select-menu")) return;
+    tutupSemuaSelect();
+  }, true);
+
+  document.querySelectorAll("select").forEach(tingkatkanSelect);
 })();

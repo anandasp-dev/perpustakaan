@@ -235,6 +235,7 @@ svg.lucide {
 }
 
 .bell {
+    position: relative;
     background: none;
     border: 1px solid transparent;
     width: 36px;
@@ -770,10 +771,59 @@ tbody tr:hover {
     padding: 20px 0 0;
 }
 
+/* ---------------- MODAL OVERLAY & CENTERING ---------------- */
 .modal-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 9999 !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 16px !important;
+    overflow-y: auto !important;
+    background: rgba(15, 23, 42, 0.48);
+    backdrop-filter: blur(3px);
+}
+
+.modal-overlay.show,
+.modal-overlay.open,
+.modal-overlay.active {
+    display: flex !important;
+}
+
+.modal-overlay .modal,
+.modal-overlay .modal-card {
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    margin: auto !important;
+    width: 100%;
+    max-height: calc(100dvh - 32px) !important;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 16px;
+}
+
+.modal-overlay .modal > form {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 32px);
+    min-height: 0;
+}
+
+.modal-overlay .modal-head,
+.modal-overlay .modal-foot {
+    flex-shrink: 0;
+}
+
+.modal-overlay .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 /* ---------------- ANIMATIONS ---------------- */
@@ -1245,17 +1295,23 @@ select option {
    ========================================================= */
 @media (max-width: 640px) {
     .modal-overlay {
-        padding: 12px;
-        align-items: flex-end; /* Modal muncul nyaman di jangkauan ibu jari */
+        padding: 12px !important;
+        align-items: center !important;
+        justify-content: center !important;
     }
 
-    .modal-card {
-        max-height: 90dvh;
+    .modal-overlay .modal,
+    .modal-overlay .modal-card {
+        max-height: 88dvh !important;
         border-radius: 18px;
     }
 
+    .modal-overlay .modal > form {
+        max-height: 88dvh;
+    }
+
     .modal-body {
-        padding-bottom: 20px;
+        padding-bottom: 18px;
     }
 
     /* Pada modal Tambah Buku, tampilkan Judul Buku lebih dulu sebelum Status yang terkunci */
@@ -1264,11 +1320,11 @@ select option {
         flex-direction: column-reverse;
     }
 
-    /* Sejajarkan Stok & Kategori (2 kolom) agar form tidak terlalu panjang di-scroll */
-    #bookForm .modal-body > .field-row:nth-child(2),
-    #editBookForm .modal-body > .field-row:nth-child(3) {
+    /* Lebarkan Judul Buku dan rapikan kolom Stok di sampingnya */
+    #bookForm .modal-body > .field-row:has(input[type="number"]),
+    #editBookForm .modal-body > .field-row:has(input[type="number"]) {
         display: grid;
-        grid-template-columns: 105px minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) 96px;
         gap: 10px;
     }
 
@@ -1503,5 +1559,362 @@ select option {
     .notif-dropdown > .notif-dot,
     .notif-panel > .notif-dot {
         display: none;
+    }
+}
+
+/* =========================================================
+   ADMIN NOTIFICATION PANEL (TOPBAR BELL)
+   ========================================================= */
+.bell-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--blue);
+    border: 1.5px solid #ffffff;
+    display: none;
+}
+
+.bell-badge.show {
+    display: block;
+}
+
+.admin-notif-pop {
+    position: fixed;
+    top: 64px;
+    right: 24px;
+    width: 400px;
+    max-width: calc(100vw - 24px);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.14);
+    z-index: 10040;
+    overflow: hidden;
+    display: none;
+}
+
+.admin-notif-pop.open {
+    display: block;
+    animation: notifPopIn 0.16s ease-out;
+}
+
+@keyframes notifPopIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.admin-notif-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px;
+    background: #ffffff;
+    border-bottom: 1px solid #eef2f6;
+}
+
+.admin-notif-head-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.25;
+}
+
+.admin-notif-head-sub {
+    font-size: 13px;
+    color: #64748b;
+    margin-top: 3px;
+}
+
+.admin-notif-readall {
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #0f172a;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-notif-readall:hover:not(:disabled) {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+}
+
+.admin-notif-readall:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.admin-notif-list {
+    max-height: 410px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.admin-notif-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 16px 20px;
+    background: #ffffff;
+    border-bottom: 1px solid #eef2f6;
+    cursor: pointer;
+    transition: background 0.14s ease;
+}
+
+.admin-notif-item:last-child {
+    border-bottom: 0;
+}
+
+.admin-notif-item.is-unread {
+    background: #f4f8ff;
+}
+
+.admin-notif-item:hover {
+    background: #edf3ff;
+}
+
+.admin-notif-ico {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.admin-notif-ico.tone-blue {
+    background: #e3eeff;
+    color: #1d63dc;
+}
+
+.admin-notif-ico.tone-gray {
+    background: #eef2f6;
+    color: #64748b;
+}
+
+.admin-notif-ico.tone-red {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.admin-notif-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.admin-notif-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.35;
+}
+
+.admin-notif-desc {
+    font-size: 12.5px;
+    color: #64748b;
+    line-height: 1.45;
+    margin-top: 3px;
+    word-break: break-word;
+}
+
+.admin-notif-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    flex-shrink: 0;
+    padding-top: 1px;
+}
+
+.admin-notif-time {
+    font-size: 12px;
+    color: #64748b;
+    white-space: nowrap;
+}
+
+.admin-notif-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #1d63dc;
+}
+
+.admin-notif-empty {
+    padding: 32px 20px;
+    text-align: center;
+    font-size: 13px;
+    color: #64748b;
+}
+
+@media (max-width: 640px) {
+    .admin-notif-pop {
+        top: 64px;
+        left: 12px;
+        right: 12px;
+        width: auto;
+        max-width: none;
+    }
+
+    .admin-notif-head {
+        padding: 15px 16px;
+    }
+
+    .admin-notif-item {
+        padding: 14px 16px;
+        gap: 12px;
+    }
+}
+
+/* =========================================================
+   ADMIN PROFILE POPOVER (TOPBAR AVATAR)
+   ========================================================= */
+.topbar .user {
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 12px;
+    transition: background 0.15s ease;
+}
+
+.topbar .user:hover {
+    background: #f1f5f9;
+}
+
+.admin-profile-pop {
+    position: fixed;
+    top: 64px;
+    right: 24px;
+    width: 276px;
+    max-width: calc(100vw - 24px);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.14);
+    z-index: 10045;
+    overflow: hidden;
+    display: none;
+}
+
+.admin-profile-pop.open {
+    display: block;
+    animation: notifPopIn 0.16s ease-out;
+}
+
+.admin-profile-summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 18px;
+    background: #f8fafc;
+    border-bottom: 1px solid #eef2f6;
+}
+
+.admin-profile-av {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--blue-soft);
+    color: var(--navy-800);
+    border: 1px solid #d5e3fb;
+    font-size: 14px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.admin-profile-meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.admin-profile-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.admin-profile-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.admin-profile-role {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--blue-soft);
+    color: var(--blue);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.admin-profile-actions {
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.admin-profile-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-main);
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+}
+
+.admin-profile-btn:hover {
+    background: #f1f5f9;
+}
+
+.admin-profile-btn svg {
+    width: 16px;
+    height: 16px;
+    color: var(--muted);
+    flex-shrink: 0;
+}
+
+.admin-profile-btn.is-danger {
+    color: #dc2626;
+}
+
+.admin-profile-btn.is-danger svg {
+    color: #dc2626;
+}
+
+.admin-profile-btn.is-danger:hover {
+    background: #fef2f2;
+}
+
+@media (max-width: 640px) {
+    .admin-profile-pop {
+        right: 12px;
     }
 }
