@@ -49,3 +49,4 @@ router.add("POST", "/api/notifications/read", notification_controller.mark_read,
 router.add("POST", "/api/admin/notifications/read", admin_controller.mark_notifications_read, roles=("admin",))
 router.add("POST", "/api/admin/visitors/{id}/delete", admin_controller.delete_visitor, roles=("admin",))
 router.add("POST", "/api/admin/loans/{id}/delete", admin_controller.delete_loan, roles=("admin",))
+router.add("GET","/api/public/stats",admin_controller.public_stats)
