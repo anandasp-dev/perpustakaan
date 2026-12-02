@@ -13,16 +13,28 @@ MAX_PASSWORD = 128
 
 
 def _last_login_for(user_id, fallback_dt):
+    try:
+        with cursor() as cur:
+            cur.execute(
+                "SELECT last_login FROM `user` WHERE id = %s LIMIT 1",
+                (user_id,),
+            )
+            u_row = cur.fetchone()
+            if u_row and u_row.get("last_login"):
+                return u_row["last_login"]
+    except Exception:
+        pass
+
     with cursor() as cur:
         cur.execute(
-            "SELECT created_at FROM kunjungan "
+            "SELECT CONCAT(visit_date, ' ', time_in) AS logged_at FROM kunjungan "
             "WHERE user_id = %s AND purpose = 'Login portal anggota' "
-            "ORDER BY created_at DESC, id DESC LIMIT 1",
+            "ORDER BY visit_date DESC, time_in DESC, id DESC LIMIT 1",
             (user_id,),
         )
         row = cur.fetchone()
-    if row and row.get("created_at"):
-        return row["created_at"]
+    if row and row.get("logged_at"):
+        return row["logged_at"]
     return fallback_dt
 
 
@@ -85,18 +97,13 @@ def update_profile(request):
                 avatar_value = save_avatar(user_id, raw_avatar)
             except AvatarError as exc:
                 return error(str(exc), 400)
-        else:
-            return error("Format foto profil tidak valid", 400)
 
     try:
         Member.update_own(user_id, *profile, avatar=avatar_value)
     except MemberRuleError as exc:
         return error(str(exc), 409)
 
-    loaded = _load_profile(user_id)
-    if loaded is None:
-        return error("Akun tidak ditemukan", 404)
-    return Response(200, {"profile": _profile_data(loaded)})
+    return Response(200, {"profile": _profile_data(_load_profile(user_id))})
 
 
 def change_password(request):
@@ -111,19 +118,18 @@ def change_password(request):
 
     user_id = request.user["id"]
     with cursor() as cur:
-        cur.execute("SELECT password_hash, token_version FROM `user` WHERE id = %s FOR UPDATE", (user_id,))
+        cur.execute("SELECT password_hash, token_version FROM `user` WHERE id = %s", (user_id,))
         row = cur.fetchone()
-        if row is None:
-            return error("Akun tidak ditemukan", 404)
-        if not verify_password(current_pw, row["password_hash"]):
-            return error("Kata sandi saat ini salah", 400)
 
-        new_ver = int(row.get("token_version") or 1) + 1
-        cur.execute(
-            "UPDATE `user` SET password_hash = %s, token_version = %s WHERE id = %s",
-            (hash_password(new_pw), new_ver, user_id),
-        )
+    if row is None:
+        return error("Akun tidak ditemukan", 404)
+    if not verify_password(current_pw, row["password_hash"]):
+        return error("Kata sandi saat ini salah", 400)
 
+    User.update_password(user_id, hash_password(new_pw))
+    session.destroy_user(user_id)
+
+    new_ver = int(row.get("token_version") or 1) + 1
     new_token = session.create(user_id, token_version=new_ver)
     resp = Response(200, {"message": "Kata sandi berhasil diperbarui"})
     resp.set_cookie(session.COOKIE_NAME, new_token, max_age=session.SESSION_TTL, secure=PRODUCTION)

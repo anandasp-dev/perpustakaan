@@ -727,7 +727,7 @@
     return 0;
   }
 
-  function prosesTabel(table) {
+    function prosesTabel(table) {
     if (!table || table.dataset.noAccordion === "1") return;
 
     const theadCells = Array.from(table.querySelectorAll("thead th"));
@@ -740,7 +740,8 @@
 
     const rows = Array.from(table.querySelectorAll("tbody tr"));
     rows.forEach(function (tr) {
-      if (tr.dataset.accInit === "1") return;
+      const sudahPunyaToggle = Boolean(tr.querySelector(":scope > .row-accordion-toggle"));
+      if (tr.dataset.accInit === "1" && (sudahPunyaToggle || tr.classList.contains("is-empty-row"))) return;
 
       const cells = Array.from(tr.children).filter(function (el) {
         return el.tagName === "TD";

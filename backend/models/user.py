@@ -89,6 +89,26 @@ class User:
             return cur.rowcount
 
     @staticmethod
+    def touch_last_login(user_id, logged_in_at):
+        try:
+            with cursor() as cur:
+                cur.execute(
+                    "UPDATE `user` SET last_login = %s WHERE id = %s",
+                    (logged_in_at, user_id),
+                )
+                return cur.rowcount
+        except mysql.connector.Error as e:
+            if e.errno == 1054:
+                with cursor() as cur:
+                    cur.execute("ALTER TABLE `user` ADD COLUMN last_login DATETIME NULL")
+                    cur.execute(
+                        "UPDATE `user` SET last_login = %s WHERE id = %s",
+                        (logged_in_at, user_id),
+                    )
+                    return cur.rowcount
+            raise
+
+    @staticmethod
     def find_for_admin(text):
         """Cari anggota dari teks yang diketik petugas: NPM, ID anggota (MB-0008),
         atau nama lengkap. Hasil: daftar (kosong = tidak ada, lebih dari 1 = ambigu)."""
