@@ -285,16 +285,33 @@ class Stats:
                 "COALESCE(SUM(p.status IN ('borrowed', 'returned') "
                 "  AND DATE(p.confirmed_at) <= %s "
                 "  AND (p.returned_at IS NULL OR DATE(p.returned_at) > %s)), 0) AS borrowed_at_end, "
-                "COALESCE(SUM(p.status IN ('borrowed', 'returned') "
-                "  AND DATE(p.confirmed_at) > %s "
-                "  AND DATE(b.created_at) <= %s), 0) AS borrowed_after_end, "
+                "COALESCE(SUM(p.status = 'pending' "
+                "  AND DATE(p.borrowed_at) <= %s), 0) AS pending_at_end, "
+                "COALESCE(SUM(DATE(b.created_at) <= %s AND ("
+                "  (p.status IN ('borrowed', 'returned') AND DATE(p.confirmed_at) > %s) "
+                "  OR (p.status = 'pending' AND DATE(p.borrowed_at) > %s)"
+                ")), 0) AS held_after_end, "
+                "COALESCE(SUM(DATE(b.created_at) <= %s "
+                "  AND p.status = 'returned' "
+                "  AND DATE(p.confirmed_at) <= %s "
+                "  AND DATE(p.returned_at) > %s), 0) AS returned_after_end, "
+                "COALESCE(SUM(DATE(b.created_at) = %s "
+                "  AND p.status IN ('pending', 'borrowed')), 0) AS new_book_active, "
                 "COALESCE(SUM(p.status IN ('borrowed', 'returned') "
                 "  AND DATE(p.confirmed_at) = %s), 0) AS out_on_end, "
                 "COALESCE(SUM(p.status = 'returned' "
                 "  AND DATE(p.returned_at) = %s), 0) AS in_on_end "
                 "FROM peminjaman p "
                 "JOIN buku b ON b.id = p.book_id",
-                (end_date, end_date, end_date, end_date, end_date, end_date),
+                (
+                    end_date, end_date,
+                    end_date,
+                    end_date, end_date, end_date,
+                    end_date, end_date, end_date,
+                    end_date,
+                    end_date,
+                    end_date,
+                ),
             )
             loan_book_row = cur.fetchone()
 
@@ -325,9 +342,15 @@ class Stats:
         total_returns = sum(x["returns"] for x in daily)
 
         borrowed = int(loan_book_row["borrowed_at_end"])
-        available = int(book_row["current_stock"]) + int(loan_book_row["borrowed_after_end"])
+        pending = int(loan_book_row["pending_at_end"])
+        available = max(
+            0,
+            int(book_row["current_stock"])
+            + int(loan_book_row["held_after_end"])
+            - int(loan_book_row["returned_after_end"]),
+        )
         maintenance = 0
-        added_end = int(book_row["added_on_end"])
+        added_end = int(book_row["added_on_end"]) + int(loan_book_row["new_book_active"])
         out_end = int(loan_book_row["out_on_end"])
         in_end = int(loan_book_row["in_on_end"])
 
@@ -351,7 +374,7 @@ class Stats:
             "daily": daily,
             "collection": {
                 "titles": int(book_row["titles"]),
-                "total_copies": available + borrowed + maintenance,
+                "total_copies": available + borrowed + pending + maintenance,
                 "available": available,
                 "borrowed": borrowed,
                 "maintenance": maintenance,

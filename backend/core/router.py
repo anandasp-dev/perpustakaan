@@ -59,15 +59,31 @@ class Router:
         try:
             if route.login:
                 token = request.cookies.get(session.COOKIE_NAME)
-                user_id = session.get_user_id(token)
+                token_ver = None
+                if hasattr(session, "get_session"):
+                    sess = session.get_session(token)
+                    user_id, token_ver = sess if sess else (None, None)
+                else:
+                    user_id = session.get_user_id(token)
+
                 user = User.find_by_id(user_id) if user_id else None
                 if user is None:
-                    return error("Silakan login terlebih dahulu", 401)
+                    resp = error("Silakan login terlebih dahulu", 401)
+                    if token:
+                        resp.clear_cookie(session.COOKIE_NAME)
+                    return resp
+
+                if token_ver is not None and int(user.get("token_version") or 1) != int(token_ver):
+                    resp = error("Sesi Anda telah berakhir. Silakan login kembali.", 401)
+                    resp.clear_cookie(session.COOKIE_NAME)
+                    return resp
+
                 if user.get("status") not in (None, "active"):
                     session.destroy(token)
                     resp = error("Akun Anda dinonaktifkan. Silakan hubungi administrator.", 401)
                     resp.clear_cookie(session.COOKIE_NAME)
                     return resp
+
                 request.user = user
                 if route.roles and user["role"] not in route.roles:
                     return error("Anda tidak punya akses", 403)

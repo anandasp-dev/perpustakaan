@@ -1,4 +1,4 @@
-//PEMINJAMAN — halaman admin, tersambung ke database lewat /api/admin/loans
+// PEMINJAMAN — halaman admin, tersambung ke database lewat /api/admin/loans
 if (window.lucide) lucide.createIcons();
 
 (function () {
@@ -336,7 +336,7 @@ if (window.lucide) lucide.createIcons();
     `;
     document.body.appendChild(modalKonfirmasi);
     if (window.lucide) lucide.createIcons();
-    modalKonfirmasi.addEventListener("click", function(e) {
+    modalKonfirmasi.addEventListener("click", function (e) {
       if (e.target === modalKonfirmasi || e.target.closest("[data-close-confirm]")) {
         tutupModalKonfirmasi();
       }
@@ -351,6 +351,7 @@ if (window.lucide) lucide.createIcons();
   function bukaModalKonfirmasi(p, tombol) {
     const modal = buatModalKonfirmasi();
     modal.querySelector(".confirm-loan-icon").innerHTML = '<i data-lucide="book-check"></i>';
+    document.getElementById("confirmLoanTitle").textContent = "Konfirmasi Pengambilan";
     modal.querySelector(".confirm-loan-subtitle").textContent = "Pastikan informasi peminjaman sudah benar sebelum melanjutkan.";
     modal.querySelectorAll(".confirm-loan-row")[3].querySelector("span").textContent = "Durasi Pinjam";
     modal.querySelectorAll(".confirm-loan-row")[3].querySelector("strong").textContent = "14 Hari";
@@ -366,7 +367,7 @@ if (window.lucide) lucide.createIcons();
     tombolKonfirmasi.textContent = "Ya, Konfirmasi";
     modal.classList.add("show");
 
-    tombolKonfirmasi.onclick = async function() {
+    tombolKonfirmasi.onclick = async function () {
       tombolKonfirmasi.disabled = true;
       tombolKonfirmasi.textContent = "Memproses...";
       tutupModalKonfirmasi();
@@ -395,7 +396,7 @@ if (window.lucide) lucide.createIcons();
     tombolKonfirmasi.textContent = "Ya, Terima Pengembalian";
     modal.classList.add("show");
 
-    tombolKonfirmasi.onclick = async function() {
+    tombolKonfirmasi.onclick = async function () {
       tombolKonfirmasi.disabled = true;
       tombolKonfirmasi.textContent = "Memproses...";
       tutupModalKonfirmasi();
@@ -425,14 +426,18 @@ if (window.lucide) lucide.createIcons();
   const errorBukuEl = document.getElementById("lBukuError");
 
   function setErrorField(inputEl, errEl, pesan) {
-    if (!errEl || !inputEl) return;
+    if (!inputEl) return;
     if (pesan) {
-      errEl.textContent = pesan;
-      errEl.style.display = "block";
+      if (errEl) {
+        errEl.textContent = pesan;
+        errEl.style.display = "block";
+      }
       inputEl.style.borderColor = "#dc2626";
     } else {
-      errEl.textContent = "";
-      errEl.style.display = "none";
+      if (errEl) {
+        errEl.textContent = "";
+        errEl.style.display = "none";
+      }
       inputEl.style.borderColor = "";
     }
   }
@@ -684,7 +689,7 @@ if (window.lucide) lucide.createIcons();
     });
   }
 
-  // Tambahan elemen dropdown untuk modal Edit Buku & Edit Peminjam
+  // Elemen dropdown untuk modal Edit Buku & Edit Peminjam
   const editBukuInput = document.getElementById("elBuku");
   const editBukuCode = document.getElementById("elBukuCode");
   const editMemberInput = document.getElementById("elPeminjam");
@@ -720,6 +725,7 @@ if (window.lucide) lucide.createIcons();
     });
     editBukuInput.addEventListener("input", function () {
       if (editBukuCode) editBukuCode.value = "";
+      editBukuInput.style.borderColor = "";
       tampilkanDropdownBuku(editBukuInput.value, editDropdownBuku);
     });
     editDropdownBuku.addEventListener("mousedown", function (e) {
@@ -727,6 +733,7 @@ if (window.lucide) lucide.createIcons();
       if (!item) return;
       editBukuInput.value = item.dataset.title;
       if (editBukuCode) editBukuCode.value = item.dataset.code;
+      editBukuInput.style.borderColor = "";
       editDropdownBuku.style.display = "none";
     });
   }
@@ -743,6 +750,7 @@ if (window.lucide) lucide.createIcons();
     });
     editMemberInput.addEventListener("input", function () {
       if (editMemberCode) editMemberCode.value = "";
+      editMemberInput.style.borderColor = "";
       tampilkanDropdownPeminjam(editMemberInput.value, editDropdownMember);
     });
     editDropdownMember.addEventListener("mousedown", function (e) {
@@ -750,11 +758,15 @@ if (window.lucide) lucide.createIcons();
       if (!item) return;
       editMemberInput.value = item.dataset.label;
       if (editMemberCode) editMemberCode.value = item.dataset.code;
+      editMemberInput.style.borderColor = "";
       editDropdownMember.style.display = "none";
     });
   }
 
-  document.addEventListener("click", function (e) {
+  if (window._peminjamanClickKey) {
+    document.removeEventListener("click", window._peminjamanClickKey);
+  }
+  window._peminjamanClickKey = function (e) {
     if (inputPeminjam && listDropdownPeminjam && !inputPeminjam.contains(e.target) && !listDropdownPeminjam.contains(e.target)) {
       listDropdownPeminjam.style.display = "none";
     }
@@ -767,7 +779,8 @@ if (window.lucide) lucide.createIcons();
     if (editMemberInput && editDropdownMember && !editMemberInput.contains(e.target) && !editDropdownMember.contains(e.target)) {
       editDropdownMember.style.display = "none";
     }
-  });
+  };
+  document.addEventListener("click", window._peminjamanClickKey);
 
   function tutup(modal) {
     modal.classList.remove("show");
@@ -802,7 +815,7 @@ if (window.lucide) lucide.createIcons();
     document.getElementById("lTempo").value = keIso(tempo);
     document.getElementById("lStatus").value = "borrowed";
     document.getElementById("lStatus").disabled = true;
-    
+
     modalTambah.classList.remove("hidden");
     modalTambah.classList.add("show");
 
@@ -866,33 +879,28 @@ if (window.lucide) lucide.createIcons();
 
   function bukaUbah(p) {
     idDiubah = p.id;
-    
+
     const namaPeminjam = p.borrower ? (p.borrower.name || p.borrower.full_name || "-") : "-";
     document.getElementById("editLoanSub").textContent = p.code + " \u2022 " + namaPeminjam;
     kunci("elId", p.code);
-    
-    const elPeminjam = document.getElementById("elPeminjam");
-    if (elPeminjam) {
+
+    if (editMemberInput) {
       const npmOrCode = p.borrower ? (p.borrower.npm || p.borrower.code || "") : "";
-      elPeminjam.value = namaPeminjam + (npmOrCode ? " (" + npmOrCode + ")" : "");
+      editMemberInput.value = namaPeminjam + (npmOrCode ? " (" + npmOrCode + ")" : "");
+      editMemberInput.style.borderColor = "";
     }
-    
-    // Simpan identitas asli peminjam (bisa code, npm, atau id)
     if (editMemberCode) {
       editMemberCode.value = p.borrower ? (p.borrower.code || p.borrower.npm || p.borrower.id || "") : "";
     }
 
-    const elBuku = document.getElementById("elBuku");
-    if (elBuku) {
-      elBuku.value = p.title || "";
+    if (editBukuInput) {
+      editBukuInput.value = p.title || "";
+      editBukuInput.style.borderColor = "";
     }
-    
-    // Simpan book_id atau book_code asli dari data transaksi
     if (editBukuCode) {
       editBukuCode.value = p.book_id || "";
     }
 
-    // Tanggal Pinjam dikunci total dengan format Indonesia
     const tglMentah = p.confirmed_at || p.borrowered_at || p.borrowed_at;
     const tglParsed = parseTanggal(tglMentah);
     const strIso = tglParsed ? keIso(tglParsed) : (tglMentah ? tglMentah.slice(0, 10) : "");
@@ -903,9 +911,9 @@ if (window.lucide) lucide.createIcons();
     const tempo = document.getElementById("elTempo");
     if (tempo) {
       tempo.value = p.due_date ? p.due_date.slice(0, 10) : "";
-      tempo.readOnly = false; 
+      tempo.readOnly = false;
     }
-    
+
     modalUbah.classList.remove("hidden");
     modalUbah.classList.add("show");
   }
@@ -918,8 +926,25 @@ if (window.lucide) lucide.createIcons();
       return;
     }
 
+    if (editMemberInput && !editMemberCode.value) {
+      const anggotaValid = validasiInputPeminjam(editMemberInput, editMemberCode, null);
+      if (!anggotaValid) {
+        editMemberInput.focus();
+        toast("Peminjam tidak valid. Silakan pilih anggota dari daftar.", true);
+        return;
+      }
+    }
+
+    if (editBukuInput && !editBukuCode.value) {
+      const bukuValid = validasiInputBuku(editBukuInput, editBukuCode, null);
+      if (!bukuValid) {
+        editBukuInput.focus();
+        toast("Judul buku tidak valid. Silakan pilih buku dari daftar.", true);
+        return;
+      }
+    }
+
     const payload = { due_date: nilaiTempo };
-    // Hanya sertakan buku dan member jika admin benar-benar memilih dari dropdown / mengubahnya
     if (editBukuCode && editBukuCode.value) {
       payload.book = editBukuCode.value;
     }
@@ -942,37 +967,6 @@ if (window.lucide) lucide.createIcons();
     }
   });
 
-  formUbah.addEventListener("submit", async function (e) {
-    e.preventDefault();
-    const nilaiTempo = document.getElementById("elTempo").value;
-    if (!nilaiTempo) {
-      toast("Tanggal jatuh tempo wajib diisi.", true);
-      return;
-    }
-
-    const payload = { due_date: nilaiTempo };
-    if (editBukuCode && editBukuCode.value) {
-      payload.book = editBukuCode.value;
-    }
-    if (editMemberCode && editMemberCode.value) {
-      payload.member = editMemberCode.value;
-    }
-
-    const tombol = formUbah.querySelector('button[type="submit"]');
-    tombol.disabled = true;
-    try {
-      await panggil("/api/loans/" + idDiubah + "/due-date", kirimJson(payload));
-      tutup(modalUbah);
-      toast("Data peminjaman diperbarui.");
-      await muat();
-      await muatDaftarBuku();
-    } catch (galat) {
-      toast(galat.message, true);
-    } finally {
-      tombol.disabled = false;
-    }
-  });
-
   const modalHapusLoan = document.getElementById("deleteLoanModal");
   const formHapusLoan = document.getElementById("deleteLoanForm");
   let idLoanDihapus = null;
@@ -986,7 +980,7 @@ if (window.lucide) lucide.createIcons();
     document.getElementById("dlText").textContent = "Tindakan ini menghapus catatan peminjaman secara permanen dan tidak dapat dibatalkan.";
     document.getElementById("dlNama").textContent = p.borrower.name;
     document.getElementById("dlMeta").textContent = p.title + " \u2022 " + (p.due_date ? p.due_date.slice(0, 10) : "-");
-    
+
     if (modalHapusLoan) {
       modalHapusLoan.classList.remove("hidden");
       modalHapusLoan.classList.add("show");
@@ -1070,10 +1064,10 @@ if (window.lucide) lucide.createIcons();
       e.preventDefault();
       const isiModal = document.getElementById("waLoanBody");
       isiModal.innerHTML = '<p class="muted" style="text-align:center;padding:24px 0;">Memuat data peminjaman terlambat...</p>';
-      
+
       modalWa.classList.remove("hidden");
       modalWa.classList.add("show");
-      
+
       try {
         const data = await panggil("/api/admin/loans?status=overdue&page=1");
         const terlambat = data.loans || [];

@@ -8,10 +8,9 @@
   background-color: var(--surface);
 }
 
-/* Panel Kiri */
 .auth-left-panel {
   position: relative;
-  background-image: url("/assets/Library\ story.png");
+  background-image: url("/assets/Library%20story.png");
   background-size: cover;
   background-position: center;
   color: #ffffff;

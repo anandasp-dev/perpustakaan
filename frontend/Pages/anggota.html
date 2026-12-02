@@ -1,133 +1,130 @@
-<div class="main">
-
-    <main class="content">
-        <div class="page-head">
-            <div>
-                <h1>Data Anggota</h1>
-                <p>Sahabat terbaik yang tidak pernah mengecewakan adalah buku di perpustakaan.</p>
-            </div>
-            <button type="button" class="btn-primary" id="openModal">
-                <i data-lucide="user-plus"></i>
-                Tambah Anggota
-            </button>
+<main class="content">
+    <div class="page-head">
+        <div>
+            <h1>Data Anggota</h1>
+            <p>Sahabat terbaik yang tidak pernah mengecewakan adalah buku di perpustakaan.</p>
         </div>
-        <section class="stats stats-3">
+        <button type="button" class="btn-primary" id="openModal">
+            <i data-lucide="user-plus"></i>
+            Tambah Anggota
+        </button>
+    </div>
+    <section class="stats stats-3">
 
-            <div class="card stat">
-                <div class="stat-top">
-                    <span>Anggota terdaftar</span>
-                    <i data-lucide="users"></i>
-                </div>
-                <div class="stat-number">...</div>
-                <div class="stat-note note-dark">Semua keanggotaan</div>
+        <div class="card stat">
+            <div class="stat-top">
+                <span>Anggota terdaftar</span>
+                <i data-lucide="users"></i>
             </div>
-
-            <div class="card stat">
-                <div class="stat-top">
-                    <span>Anggota aktif</span>
-                    <i data-lucide="circle-check"></i>
-                </div>
-                <div class="stat-number">...</div>
-                <div class="stat-note note-dark">bulan ini</div>
-            </div>
-
-            <div class="card stat">
-                <div class="stat-top">
-                    <span>Ditangguhkan</span>
-                    <i data-lucide="user-x"></i>
-                </div>
-                <div class="stat-number">...</div>
-                <div class="stat-note note-dark">Tinjau status keanggotaan</div>
-            </div>
-
-        </section>
-
-        <form class="toolbar" method="GET" action="anggota.html">
-
-            <div class="search">
-                <i data-lucide="search"></i>
-                <input type="text" id="searchInput" name="q" autocomplete="off"
-                    placeholder="Cari nama, email, atau ID Anggota">
-            </div>
-
-            <select class="select" id="statusFilter" name="status" onchange="this.form.submit()">
-                <option value="all">Semua status</option>
-                <option value="active">Aktif</option>
-                <option value="suspended">Tidak Aktif</option>
-            </select>
-
-            <select class="select" id="sortFilter">
-                <option value="recent">Terakhir aktif</option>
-                <option value="name">Nama A-Z</option>
-                <option value="borrowed">Paling banyak pinjam</option>
-            </select>
-
-        </form>
-
-        <h2 class="section-title">Direktori anggota</h2>
-        <p class="section-sub">Memuat data keanggotaan...</p>
-
-        <div class="card table-wrap">
-            <table class="member-table">
-                <thead>
-                    <tr>
-                        <th>ID ANGGOTA</th>
-                        <th>NAMA</th>
-                        <th>EMAIL</th>
-                        <th>TOTAL PINJAM</th>
-                        <th>TOTAL KUNJUNGAN</th>
-                        <th>TERAKHIR AKTIF</th>
-                        <th>STATUS</th>
-                        <th>UBAH</th>
-                    </tr>
-                </thead>
-                <tbody id="memberBody">
-                    <tr>
-                        <td colspan="8" class="muted" style="text-align:center;padding:24px;">Memuat data anggota...
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-
-            <div class="table-foot">
-                <span class="muted">Memuat halaman...</span>
-                <div class="pager">
-                    <button class="btn-outline">Sebelumnya</button>
-                    <span class="pill">...</span>
-                    <button class="btn-outline">Berikutnya</button>
-                </div>
-            </div>
+            <div class="stat-number">...</div>
+            <div class="stat-note note-dark">Semua keanggotaan</div>
         </div>
 
-        <section class="charts info-cards">
+        <div class="card stat">
+            <div class="stat-top">
+                <span>Anggota aktif</span>
+                <i data-lucide="circle-check"></i>
+            </div>
+            <div class="stat-number">...</div>
+            <div class="stat-note note-dark">bulan ini</div>
+        </div>
 
-            <div class="card">
-                <h3>Aturan</h3>
-                <p class="meta">Aturan yang jelas mendukung seluruh komunitas untuk terus membaca.</p>
+        <div class="card stat">
+            <div class="stat-top">
+                <span>Ditangguhkan</span>
+                <i data-lucide="user-x"></i>
+            </div>
+            <div class="stat-number">...</div>
+            <div class="stat-note note-dark">Tinjau status keanggotaan</div>
+        </div>
 
-                <div class="info-body">
-                    <i data-lucide="book-open"></i>
-                    <p>Maksimal 5 buku sekaligus &bull; Masa pinjam 14 hari &bull; Satu perpanjangan jika tidak ada
-                        antrean reservasi.</p>
-                </div>
+    </section>
+
+    <form class="toolbar" method="GET" action="anggota.html">
+
+        <div class="search">
+            <i data-lucide="search"></i>
+            <input type="text" id="searchInput" name="q" autocomplete="off"
+                placeholder="Cari nama, email, atau ID Anggota">
+        </div>
+
+        <select class="select" id="statusFilter" name="status">
+            <option value="all">Semua status</option>
+            <option value="active">Aktif</option>
+            <option value="suspended">Tidak Aktif</option>
+        </select>
+
+        <select class="select" id="sortFilter">
+            <option value="recent">Terakhir aktif</option>
+            <option value="name">Nama A-Z</option>
+            <option value="borrowed">Paling banyak pinjam</option>
+        </select>
+
+    </form>
+
+    <h2 class="section-title">Direktori anggota</h2>
+    <p class="section-sub">Memuat data keanggotaan...</p>
+
+    <div class="card table-wrap">
+        <table class="member-table">
+            <thead>
+                <tr>
+                    <th>ID ANGGOTA</th>
+                    <th>NAMA</th>
+                    <th>EMAIL</th>
+                    <th>TOTAL PINJAM</th>
+                    <th>TOTAL KUNJUNGAN</th>
+                    <th>TERAKHIR AKTIF</th>
+                    <th>STATUS</th>
+                    <th>UBAH</th>
+                </tr>
+            </thead>
+            <tbody id="memberBody">
+                <tr>
+                    <td colspan="8" class="muted" style="text-align:center;padding:24px;">Memuat data anggota...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="table-foot">
+            <span class="muted">Memuat halaman...</span>
+            <div class="pager">
+                <button type="button" class="btn-outline">Sebelumnya</button>
+                <span class="pill">...</span>
+                <button type="button" class="btn-outline">Berikutnya</button>
+            </div>
+        </div>
+    </div>
+
+    <section class="charts info-cards">
+
+        <div class="card">
+            <h3>Aturan</h3>
+            <p class="meta">Aturan yang jelas mendukung seluruh komunitas untuk terus membaca.</p>
+
+            <div class="info-body">
+                <i data-lucide="book-open"></i>
+                <p>Maksimal 5 buku sekaligus &bull; Masa pinjam 14 hari &bull; Satu perpanjangan jika tidak ada
+                    antrean reservasi.</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Pengingat</h3>
+            <p class="meta" id="overdueMeta">Memeriksa pinjaman terlambat...</p>
+
+            <div class="info-body">
+                <i data-lucide="message-circle"></i>
+                <p>Kirim pengingat pengembalian langsung ke WhatsApp peminjam agar pembaca lain dapat menemukan
+                    bacaan berikutnya.</p>
             </div>
 
-            <div class="card">
-                <h3>Pengingat</h3>
-                <p class="meta" id="overdueMeta">Memeriksa pinjaman terlambat...</p>
-
-                <div class="info-body">
-                    <i data-lucide="message-circle"></i>
-                    <p>Kirim pengingat pengembalian langsung ke WhatsApp peminjam agar pembaca lain dapat menemukan
-                        bacaan berikutnya.</p>
-                </div>
-
-                <a href="#" class="link link-dark" id="btnReviewOverdue">Tinjau peminjaman terlambat <i
-                        data-lucide="arrow-right"></i></a>
-            </div>
-        </section>
-    </main>
-</div>
+            <a href="#" class="link link-dark" id="btnReviewOverdue">Tinjau peminjaman terlambat <i
+                    data-lucide="arrow-right"></i></a>
+        </div>
+    </section>
+</main>
 
 <div class="modal-overlay" id="memberModal">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">

@@ -1,14 +1,9 @@
 from datetime import date, datetime, timedelta
 from math import ceil
 import re
-import secrets
-import traceback
-from config import APP_BASE_URL
-from core import reset_store, session
-from utils import mailer
-from utils.security import hash_password
 from zoneinfo import ZoneInfo
 
+from core import session
 from controllers.loan_controller import loan_data
 from core.response import Response, error
 from models.book import CATEGORIES, Book, BookNotFoundError, BookRuleError
@@ -17,6 +12,7 @@ from models.member import Member, MemberNotFoundError, MemberRuleError
 from models.stats import Stats
 from models.user import User
 from utils.files import CoverError, delete_cover_file, save_cover
+from utils.security import hash_password
 from utils.text import initials
 
 WIB = ZoneInfo("Asia/Jakarta")
@@ -28,6 +24,8 @@ NAME_RE = re.compile(r"(?=(?:[^\W\d_]|[ .'\-]){3,100}$)[ .'\-]*[^\W\d_](?:[^\W\d
 NPM_RE = re.compile(r"[0-9]{12}")
 PHONE_RE = re.compile(r"08[0-9]{8,11}")
 EMAIL_RE = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s]+")
+
+_has_notif_col = None
 
 
 def _now_wib():
@@ -58,7 +56,7 @@ def _member_row(row):
 
 def _check_profile(body):
     name = " ".join(str(body.get("name") or "").split())
-    email = str(body.get("email") or "").strip()
+    email = str(body.get("email") or "").strip().lower()
     phone = str(body.get("phone") or "").replace(" ", "").replace("-", "")
     raw_prodi = body.get("program_study") if body.get("program_study") is not None else body.get("prodi")
     program_study = " ".join(str(raw_prodi or "").split()) or None
@@ -69,27 +67,17 @@ def _check_profile(body):
         return None, "Format email tidak valid"
     if phone and not PHONE_RE.fullmatch(phone):
         return None, "Nomor HP harus diawali 08 dan 10-13 digit angka"
-    if program_study and len(program_study) > 120:
-        return None, "Program Studi maksimal 120 karakter"
+    if program_study and len(program_study) > 100:
+        return None, "Program Studi maksimal 100 karakter"
     return (name, email, phone or None, program_study), None
 
 
-def _ensure_deactivated_column(cur):
-    cur.execute("SHOW COLUMNS FROM `user` LIKE 'deactivated_at'")
-    if cur.fetchone() is None:
-        cur.execute(
-            "ALTER TABLE `user` "
-            "ADD COLUMN deactivated_at DATETIME NULL DEFAULT NULL AFTER status"
-        )
-
-
-def _ensure_notif_seen_column(cur):
-    cur.execute("SHOW COLUMNS FROM `user` LIKE 'notif_seen_at'")
-    if cur.fetchone() is None:
-        cur.execute(
-            "ALTER TABLE `user` "
-            "ADD COLUMN notif_seen_at DATETIME NULL DEFAULT NULL"
-        )
+def _check_notif_column(cur):
+    global _has_notif_col
+    if _has_notif_col is None:
+        cur.execute("SHOW COLUMNS FROM `user` LIKE 'notif_seen_at'")
+        _has_notif_col = cur.fetchone() is not None
+    return _has_notif_col
 
 
 ALLOWED_PRODI = {
@@ -132,13 +120,10 @@ def _admin_account_row(row, current_user_id):
 
 def admins(request):
     from database.db import cursor
-    from models.member import ensure_status_column
 
-    ensure_status_column()
     q = str(request.query.get("q") or "").strip()
 
     with cursor() as cur:
-        _ensure_deactivated_column(cur)
         where = ["u.role = 'admin'"]
         params = []
         if q:
@@ -180,16 +165,13 @@ def admins(request):
 
 def create_admin(request):
     from database.db import cursor
-    from models.member import ensure_status_column
 
-    ensure_status_column()
     body = request.json()
     profile, problem = _check_profile(body)
     if problem:
         return error(problem, 400)
 
     name, email, phone, program_study = profile
-    email = email.lower()
 
     npm = str(body.get("npm") or "").strip()
     if not NPM_RE.fullmatch(npm):
@@ -200,11 +182,10 @@ def create_admin(request):
         return error("Pilih program studi yang tersedia pada daftar", 400)
 
     password = body.get("password")
-    if not isinstance(password, str) or not (8 <= len(password) <= 128):
+    if not isinstance(password, str) or not (8 <= len(password) <= 128) or not password.strip():
         return error("Kata sandi harus 8-128 karakter", 400)
 
     with cursor() as cur:
-        _ensure_deactivated_column(cur)
         cur.execute(
             "SELECT npm, email FROM `user` WHERE npm = %s OR email = %s LIMIT 1",
             (npm, email),
@@ -231,9 +212,7 @@ def create_admin(request):
 
 def update_admin(request):
     from database.db import cursor
-    from models.member import ensure_status_column
 
-    ensure_status_column()
     admin_id = _path_id(request)
     if admin_id is None:
         return error("Admin tidak ditemukan", 404)
@@ -251,7 +230,6 @@ def update_admin(request):
         return error("Anda tidak dapat menonaktifkan akun sendiri", 400)
 
     name, email, phone, program_study = profile
-    email = email.lower()
 
     npm = str(body.get("npm") or "").strip()
     if not NPM_RE.fullmatch(npm):
@@ -262,10 +240,18 @@ def update_admin(request):
         return error("Pilih program studi yang tersedia pada daftar", 400)
 
     with cursor() as cur:
-        _ensure_deactivated_column(cur)
-        cur.execute("SELECT id FROM `user` WHERE id = %s AND role = 'admin'", (admin_id,))
-        if cur.fetchone() is None:
+        cur.execute(
+            "SELECT id, status FROM `user` WHERE id = %s AND role = 'admin' FOR UPDATE",
+            (admin_id,),
+        )
+        target = cur.fetchone()
+        if target is None:
             return error("Admin tidak ditemukan", 404)
+
+        if target["status"] == "active" and status != "active":
+            cur.execute("SELECT COUNT(*) AS cnt FROM `user` WHERE role = 'admin' AND status = 'active'")
+            if int(cur.fetchone()["cnt"]) <= 1:
+                return error("Minimal harus tersisa satu akun admin yang aktif", 409)
 
         cur.execute(
             "SELECT npm, email FROM `user` WHERE (npm = %s OR email = %s) AND id <> %s LIMIT 1",
@@ -302,14 +288,24 @@ def delete_admin(request):
         return error("Anda tidak dapat menghapus akun sendiri", 400)
 
     with cursor() as cur:
-        cur.execute("SELECT id FROM `user` WHERE id = %s AND role = 'admin'", (admin_id,))
-        if cur.fetchone() is None:
+        cur.execute(
+            "SELECT id, status FROM `user` WHERE id = %s AND role = 'admin' FOR UPDATE",
+            (admin_id,),
+        )
+        target = cur.fetchone()
+        if target is None:
             return error("Admin tidak ditemukan", 404)
+
+        if target["status"] == "active":
+            cur.execute("SELECT COUNT(*) AS cnt FROM `user` WHERE role = 'admin' AND status = 'active'")
+            if int(cur.fetchone()["cnt"]) <= 1:
+                return error("Minimal harus tersisa satu akun admin yang aktif", 409)
 
         cur.execute("SELECT COUNT(*) AS total FROM peminjaman WHERE user_id = %s", (admin_id,))
         if cur.fetchone()["total"] > 0:
             return error("Akun admin memiliki riwayat peminjaman sehingga tidak dapat dihapus", 409)
 
+        cur.execute("UPDATE kunjungan SET user_id = NULL WHERE user_id = %s", (admin_id,))
         cur.execute("DELETE FROM `user` WHERE id = %s", (admin_id,))
 
     session.destroy_user(admin_id)
@@ -354,7 +350,7 @@ def create_member(request):
         return error("NPM harus 12 digit angka", 400)
 
     password = body.get("password")
-    if not isinstance(password, str) or not (8 <= len(password) <= 128):
+    if not isinstance(password, str) or not (8 <= len(password) <= 128) or not password.strip():
         return error("Kata sandi harus 8-128 karakter", 400)
 
     try:
@@ -380,8 +376,6 @@ def update_member(request):
 
     try:
         row = Member.admin_update(member_id, *profile, status=status)
-        if status and status != "active":
-            session.destroy_user(member_id)
         return Response(200, {"member": _member_row(row)})
     except MemberNotFoundError as exc:
         return error(str(exc), 404)
@@ -697,9 +691,9 @@ def create_loan(request):
         except ValueError:
             return error("Format jatuh tempo harus YYYY-MM-DD", 400)
         today = _today_wib()
-        if due < today or due > today + timedelta(days=MAX_DUE_DAYS):
+        if due <= today or due > today + timedelta(days=MAX_DUE_DAYS):
             return error(
-                f"Jatuh tempo harus antara hari ini dan {MAX_DUE_DAYS} hari ke depan", 400
+                f"Jatuh tempo minimal besok (1 hari) dan maksimal {MAX_DUE_DAYS} hari ke depan", 400
             )
 
     Loan.expire_stale()
@@ -756,10 +750,11 @@ def notifications(request):
     uid = request.user["id"]
 
     with cursor() as cur:
-        _ensure_notif_seen_column(cur)
-        cur.execute("SELECT notif_seen_at FROM `user` WHERE id = %s", (uid,))
-        urow = cur.fetchone()
-        seen_at = _as_dt(urow["notif_seen_at"]) if urow else None
+        seen_at = None
+        if _check_notif_column(cur):
+            cur.execute("SELECT notif_seen_at FROM `user` WHERE id = %s", (uid,))
+            urow = cur.fetchone()
+            seen_at = _as_dt(urow["notif_seen_at"]) if urow else None
 
         cur.execute(
             "SELECT p.id, p.status, p.borrowed_at, p.confirmed_at, p.due_date, p.returned_at, "
@@ -767,8 +762,10 @@ def notifications(request):
             "FROM peminjaman p "
             "JOIN `user` u ON u.id = p.user_id "
             "JOIN buku b ON b.id = p.book_id "
-            "ORDER BY COALESCE(p.returned_at, p.confirmed_at, p.borrowed_at) DESC, p.id DESC "
-            "LIMIT 10"
+            "ORDER BY (p.status = 'borrowed' AND p.due_date < %s) DESC, "
+            "COALESCE(p.returned_at, p.confirmed_at, p.borrowed_at) DESC, p.id DESC "
+            "LIMIT 10",
+            (today,),
         )
         loan_rows = cur.fetchall()
 
@@ -783,10 +780,10 @@ def notifications(request):
 
         cur.execute(
             "SELECT k.id, COALESCE(u.full_name, k.visitor_name, 'Anggota') AS name, "
-            "k.visit_date, k.purpose "
+            "k.visit_date, k.created_at, k.purpose "
             "FROM kunjungan k "
             "LEFT JOIN `user` u ON u.id = k.user_id "
-            "ORDER BY DATE(k.visit_date) DESC, k.id DESC "
+            "ORDER BY k.visit_date DESC, k.id DESC "
             "LIMIT 5"
         )
         visit_rows = cur.fetchall()
@@ -808,7 +805,7 @@ def notifications(request):
             icon = "book"
             tone = "blue"
         elif st == "overdue" or (st == "borrowed" and due and due < today):
-            dt = _as_dt(due)
+            dt = _as_dt(due + timedelta(days=1)) if isinstance(due, date) else _as_dt(due)
             title = "Buku terlambat"
             desc = f"Terlambat • {book_title} perlu diingatkan."
             icon = "alert"
@@ -860,7 +857,7 @@ def notifications(request):
         })
 
     for v in visit_rows:
-        dt = _as_dt(v["visit_date"])
+        dt = _as_dt(v.get("created_at") or v["visit_date"])
         name = v["name"] or "Anggota"
         desc = f"Pengunjung • {name} check-in."
         raw_items.append({
@@ -901,8 +898,8 @@ def mark_notifications_read(request):
     now = _now_wib()
 
     with cursor() as cur:
-        _ensure_notif_seen_column(cur)
-        cur.execute("UPDATE `user` SET notif_seen_at = %s WHERE id = %s", (now, uid))
+        if _check_notif_column(cur):
+            cur.execute("UPDATE `user` SET notif_seen_at = %s WHERE id = %s", (now, uid))
 
     return Response(200, {"message": "OK", "unread": 0})
 
@@ -974,6 +971,7 @@ def visitors(request):
     page = int(raw_page) if raw_page.isdigit() and int(raw_page) > 0 else 1
     today = _today_wib()
     week_start = today - timedelta(days=6)
+    month_start = today.replace(day=1)
 
     with cursor() as cur:
         where = ["1=1"]
@@ -1000,11 +998,11 @@ def visitors(request):
         offset = (page - 1) * VISITORS_PER_PAGE
         cur.execute(
             f"SELECT k.id, k.user_id, u.npm, COALESCE(u.full_name, k.visitor_name, 'Anggota') AS name, "
-            f"DATE(k.visit_date) AS visit_date, k.purpose "
+            f"k.visit_date, k.purpose "
             f"FROM kunjungan k "
             f"LEFT JOIN `user` u ON u.id = k.user_id "
             f"WHERE {where_sql} "
-            f"ORDER BY DATE(k.visit_date) DESC, k.id DESC "
+            f"ORDER BY k.visit_date DESC, k.id DESC "
             f"LIMIT %s OFFSET %s",
             tuple(params) + (VISITORS_PER_PAGE, offset),
         )
@@ -1012,11 +1010,11 @@ def visitors(request):
 
         cur.execute(
             "SELECT "
-            "COALESCE(SUM(DATE(visit_date) = %s), 0) AS today_total, "
-            "COALESCE(SUM(DATE(visit_date) BETWEEN %s AND %s), 0) AS week_total, "
-            "COALESCE(SUM(YEAR(visit_date) = YEAR(%s) AND MONTH(visit_date) = MONTH(%s)), 0) AS month_total "
+            "COALESCE(SUM(visit_date = %s), 0) AS today_total, "
+            "COALESCE(SUM(visit_date BETWEEN %s AND %s), 0) AS week_total, "
+            "COALESCE(SUM(visit_date BETWEEN %s AND %s), 0) AS month_total "
             "FROM kunjungan",
-            (today, week_start, today, today, today),
+            (today, week_start, today, month_start, today),
         )
         srow = cur.fetchone()
 
@@ -1043,14 +1041,22 @@ def create_visitor(request):
     if problem:
         return error(problem, 400)
 
+    now_time = _now_wib().strftime("%H:%M:%S")
     with cursor() as cur:
+        cur.execute(
+            "SELECT id FROM kunjungan WHERE user_id = %s AND visit_date = %s LIMIT 1",
+            (data["user_id"], data["visit_date"]),
+        )
+        if cur.fetchone():
+            return error("Anggota tersebut sudah tercatat berkunjung pada tanggal tersebut", 409)
+
         cur.execute("SELECT full_name FROM `user` WHERE id = %s", (data["user_id"],))
         urow = cur.fetchone()
         vname = ((urow["full_name"] if urow and urow.get("full_name") else data["visitor_name"]) or "Anggota").strip()[:100]
 
         cur.execute(
-            "INSERT INTO kunjungan (user_id, visitor_name, visit_date, purpose) VALUES (%s, %s, %s, %s)",
-            (data["user_id"], vname, data["visit_date"], data["purpose"]),
+            "INSERT INTO kunjungan (user_id, visitor_name, visit_date, time_in, purpose) VALUES (%s, %s, %s, %s, %s)",
+            (data["user_id"], vname, data["visit_date"], now_time, data["purpose"]),
         )
         new_id = cur.lastrowid
 
@@ -1069,9 +1075,16 @@ def update_visitor(request):
         return error(problem, 400)
 
     with cursor() as cur:
-        cur.execute("SELECT id FROM kunjungan WHERE id = %s", (visitor_id,))
+        cur.execute("SELECT id FROM kunjungan WHERE id = %s FOR UPDATE", (visitor_id,))
         if not cur.fetchone():
             return error("Data pengunjung tidak ditemukan", 404)
+
+        cur.execute(
+            "SELECT id FROM kunjungan WHERE user_id = %s AND visit_date = %s AND id <> %s LIMIT 1",
+            (data["user_id"], data["visit_date"], visitor_id),
+        )
+        if cur.fetchone():
+            return error("Anggota tersebut sudah memiliki catatan kunjungan pada tanggal tersebut", 409)
 
         cur.execute("SELECT full_name FROM `user` WHERE id = %s", (data["user_id"],))
         urow = cur.fetchone()
@@ -1110,7 +1123,7 @@ def delete_loan(request):
         return error("Data peminjaman tidak ditemukan", 404)
 
     with cursor() as cur:
-        cur.execute("SELECT id, book_id, status FROM peminjaman WHERE id = %s", (loan_id,))
+        cur.execute("SELECT id, book_id, status FROM peminjaman WHERE id = %s FOR UPDATE", (loan_id,))
         loan = cur.fetchone()
         if not loan:
             return error("Data peminjaman tidak ditemukan", 404)
