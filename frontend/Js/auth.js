@@ -327,4 +327,36 @@
   }, true);
 
   document.querySelectorAll("select").forEach(tingkatkanSelect);
+  // ---------- Statistik halaman login ----------
+  async function loadLoginStats() {
+      const bookElement = document.getElementById("login-total-books");
+      const memberElement = document.getElementById("login-total-members");
+
+      if (!bookElement || !memberElement) return;
+
+      try {
+          const response = await fetch("/api/public/stats", {
+              method: "GET",
+              credentials: "same-origin"
+          });
+
+          if (!response.ok) {
+              throw new Error("Gagal mengambil statistik");
+          }
+
+          const data = await response.json();
+
+          bookElement.textContent = Number(data.total_books || 0).toLocaleString("id-ID");
+          memberElement.textContent = Number(data.total_members || 0).toLocaleString("id-ID");
+
+      } catch (error) {
+          console.error("Gagal memuat statistik:", error);
+
+          bookElement.textContent = "—";
+          memberElement.textContent = "—";
+      }
+  }
+
+  loadLoginStats();
+
 })();

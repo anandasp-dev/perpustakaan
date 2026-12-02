@@ -432,6 +432,7 @@ def _book_row(row):
         "code": f"BK-{row['id']:03d}",
         "title": row["title"],
         "author": row["author"],
+        "synopsis": row.get("synopsis") or "",
         "category": row["category"],
         "isbn": row.get("isbn") or "",
         "cover": row["cover"],
@@ -444,8 +445,10 @@ def _book_row(row):
 def _book_fields(body):
     title = str(body.get("title") or "").strip()
     author = str(body.get("author") or "").strip()
+    synopsis = str(body.get("synopsis") or "").strip()
     category = _canonical_category(body.get("category") or "")
     isbn, isbn_err = _normalize_isbn(body.get("isbn"))
+
     try:
         total = int(body.get("total"))
     except (TypeError, ValueError):
@@ -453,15 +456,30 @@ def _book_fields(body):
 
     if not title or len(title) > 255:
         return None, "Judul wajib diisi (maksimal 255 karakter)"
+
     if not author or len(author) > 255:
         return None, "Penulis wajib diisi (maksimal 255 karakter)"
+
+    if len(synopsis) > 10000:
+        return None, "Sinopsis maksimal 10.000 karakter"
+
     if category is None:
         return None, "Kategori tidak valid"
+
     if isbn_err:
         return None, isbn_err
+
     if not 0 <= total <= 9999:
         return None, "Stok harus berupa angka 0 sampai 9999"
-    return (title, author, category, total, isbn), None
+
+    return (
+        title,
+        author,
+        category,
+        total,
+        isbn,
+        synopsis
+    ), None
 
 
 def books(request):
@@ -1116,3 +1134,6 @@ def delete_loan(request):
         cur.execute("DELETE FROM peminjaman WHERE id = %s", (loan_id,))
 
     return Response(200, {"message": "Catatan peminjaman berhasil dihapus"})
+
+def public_stats(request):
+    return Response(200, Stats.public_summary())
