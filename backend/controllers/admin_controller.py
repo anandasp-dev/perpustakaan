@@ -907,8 +907,11 @@ def mark_notifications_read(request):
 VISITORS_PER_PAGE = 8
 ALLOWED_VISITOR_PURPOSES = {
     "meminjam buku": "Meminjam buku",
+    "membaca buku": "Membaca buku",
     "login portal anggota": "Login portal anggota",
     "login portal web": "Login portal anggota",
+    "mengerjakan tugas": "Mengerjakan tugas",
+    "other": "Other",
 }
 
 
@@ -951,7 +954,10 @@ def _parse_visitor_payload(body):
 
     raw_purpose = str(body.get("purpose") or "").strip().lower()
     if raw_purpose not in ALLOWED_VISITOR_PURPOSES:
-        return None, "Tujuan kunjungan hanya boleh 'Meminjam buku' atau 'Login portal web'"
+        return None, (
+            "Tujuan kunjungan hanya boleh 'Meminjam buku', 'Membaca buku', "
+            "'Login portal web', 'Mengerjakan tugas', atau 'Other'"
+        )
 
     visitor_name = (member.get("full_name") or member.get("name") or "Anggota").strip()[:100]
 
