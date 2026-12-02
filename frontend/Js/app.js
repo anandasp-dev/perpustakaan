@@ -7,6 +7,7 @@
   const STORAGE_KEY = "unindra_library_state_v1";
   const MEMBER_READ_NOTIFS_PREFIX = "keyto_member_read_notifs_";
   const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
+  const MAX_AVATAR_DATA_URL_LEN = 1_050_000; // ~785 KB biner
 
   const DEFAULT_STATE = {
     isLoggedIn: false,
@@ -34,7 +35,7 @@
 
   let state = loadState();
   let pendingRenewLoanId = null;
-  let pendingProfileAvatar = undefined; // undefined = tidak berubah, null = hapus, string = Data URL baru
+  let pendingProfileAvatar = undefined;
   let currentHomeCategory = "All";
   let currentBooksCategory = "All";
   let currentBooksQuery = "";
@@ -93,7 +94,7 @@
     if (!raw) return fallback || "";
     if (raw.startsWith("//")) return fallback || "";
     if (/^https?:\/\//i.test(raw)) return raw;
-    if (/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(raw)) return raw;
+    if (/^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=]+$/i.test(raw)) return raw;
     if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return fallback || "";
     return raw;
   }
@@ -137,7 +138,15 @@
 
           ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
           const outMime = file.type === "image/png" ? "image/png" : "image/jpeg";
-          resolve(canvas.toDataURL(outMime, 0.85));
+          let dataUrl = canvas.toDataURL(outMime, 0.85);
+          if (dataUrl.length > MAX_AVATAR_DATA_URL_LEN) {
+            dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+          }
+          if (dataUrl.length > MAX_AVATAR_DATA_URL_LEN) {
+            reject(new Error("Ukuran foto profil terlalu besar (maksimal 800 KB)."));
+            return;
+          }
+          resolve(dataUrl);
         };
         img.src = reader.result;
       };
@@ -885,10 +894,7 @@
 
   function renderLoanHistorySection() {
     const container = document.getElementById(LOAN_HISTORY_CONTAINER_ID);
-    if (!container) {
-      console.warn("Container riwayat tidak ditemukan:", LOAN_HISTORY_CONTAINER_ID);
-      return;
-    }
+    if (!container) return;
 
     const historyItems = getLoanHistorySource();
 
@@ -1043,6 +1049,7 @@
 
   window.filterHomeBooks = function (category, btn) {
     currentHomeCategory = category;
+    currentHomePage = 1;
     document.querySelectorAll("#home-pills .pill-btn").forEach((p) => p.classList.remove("active"));
     if (btn) btn.classList.add("active");
     renderHomeCatalog();
@@ -1354,30 +1361,16 @@
     }
 
     try {
-      const response = await fetch("/api/loans", {
+      await window.LibraryApi.request("/api/loans", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           book_id: book.databaseId || null,
           title: book.title
         })
       });
-      if (response.status === 401) {
-        window.location.href = buildPageUrl("index");
-        return;
-      }
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(body.message || "Peminjaman gagal disimpan");
-      }
 
       await syncCatalogAndLoansFromApi();
-      state.user.monthlyBorrowed = Math.max(
-        state.user.monthlyBorrowed,
-        state.activeLoans.length
-      );
-      saveState();
       const created = state.activeLoans.find((l) => l.id === book.id);
       showToast(
         created
@@ -1387,6 +1380,10 @@
       refreshCurrentPage();
       renderBookDetail(book.id);
     } catch (error) {
+      if (error && error.status === 401) {
+        window.location.href = buildPageUrl("index");
+        return;
+      }
       showToast(error.message);
       if (borrowButton) {
         borrowButton.disabled = false;
@@ -1574,7 +1571,7 @@
 
   window.handleLogout = async function () {
     try {
-      await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+      await window.LibraryApi.request("/api/auth/logout", { method: "POST" });
     } catch (e) {
       /* abaikan: tetap lanjut ke halaman login */
     }

@@ -1,5 +1,5 @@
+import mysql.connector
 from database.db import cursor
-
 # nama kategori baku yang boleh disimpan (sama dengan yang dipakai filter di halaman member)
 CATEGORIES = ("Fiction", "Arts", "Self-growth", "History", "Nature", "Design")
 
@@ -173,10 +173,15 @@ class Book:
         """Tambah buku baru: semua eksemplar langsung tersedia."""
         with cursor() as cur:
             Book._ensure_unique(cur, title, author, isbn=isbn)
-            cur.execute(
-                "INSERT INTO buku (title, author, category, isbn, stock) VALUES (%s, %s, %s, %s, %s)",
-                (title, author, category, isbn, total),
-            )
+            try:
+                cur.execute(
+                    "INSERT INTO buku (title, author, category, isbn, stock) VALUES (%s, %s, %s, %s, %s)",
+                    (title, author, category, isbn, total),
+                )
+            except mysql.connector.Error as exc:
+                if exc.errno == 1062:
+                    raise BookRuleError("Buku atau nomor ISBN sudah terdaftar") from exc
+                raise
             return Book._admin_get(cur, cur.lastrowid)
 
     @staticmethod
@@ -201,10 +206,15 @@ class Book:
                     "(eksemplar yang sedang dipinjam atau dibooking)"
                 )
 
-            cur.execute(
-                "UPDATE buku SET title = %s, author = %s, category = %s, isbn = %s, stock = %s WHERE id = %s",
-                (title, author, category, isbn, total - active, book_id),
-            )
+            try:
+                cur.execute(
+                    "UPDATE buku SET title = %s, author = %s, category = %s, isbn = %s, stock = %s WHERE id = %s",
+                    (title, author, category, isbn, total - active, book_id),
+                )
+            except mysql.connector.Error as exc:
+                if exc.errno == 1062:
+                    raise BookRuleError("Buku atau nomor ISBN sudah dipakai buku lain") from exc
+                raise
             return Book._admin_get(cur, book_id)
 
     @staticmethod

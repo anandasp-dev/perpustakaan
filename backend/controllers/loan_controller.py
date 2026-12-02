@@ -71,6 +71,7 @@ def renew(request):
     if loan_id is None:
         return error("Pinjaman tidak ditemukan", 404)
 
+    Loan.expire_stale()
     try:
         loan = Loan.renew(request.user["id"], loan_id)
         return Response(200, {"loan": loan_data(loan)})
@@ -78,6 +79,8 @@ def renew(request):
         return error(str(exc), 404)
     except LoanRuleError as exc:
         return error(str(exc), 409)
+    except ValueError as exc:
+        return error(str(exc), 400)
 
 
 def cancel(request):

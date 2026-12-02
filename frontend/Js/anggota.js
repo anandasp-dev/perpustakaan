@@ -321,8 +321,13 @@ if (window.lucide) lucide.createIcons();
   }
 
   function buka(modal) { if (modal) modal.classList.add("show"); }
-  function tutup(modal) { if (modal) modal.classList.remove("show"); }
-
+  function tutup(modal) {
+  if (!modal) return;
+  modal.classList.remove("show");
+  if (modal.style.display && modal.style.display !== "none") {
+    modal.style.display = "none";
+    }
+  }
   [modalTambah, modalUbah, modalHapus, modalWa].forEach(function (modal) {
     if (!modal) return;
     modal.querySelectorAll("[data-close], #closeModal, #cancelModal").forEach(function (t) {

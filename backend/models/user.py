@@ -53,7 +53,7 @@ class User:
     def find_by_id(user_id):
         with cursor() as cur:
             cur.execute(
-                "SELECT id, npm, full_name, email, phone, role, status, created_at, program_study "
+                "SELECT id, npm, full_name, email, phone, role, status, token_version, created_at, program_study "
                 "FROM `user` WHERE id = %s",
                 (user_id,),
             )
@@ -64,7 +64,7 @@ class User:
         with cursor() as cur:
             cur.execute(
                 "SELECT id, npm, full_name, email, phone, "
-                "password_hash, role, status, created_at, program_study "
+                "password_hash, role, status, token_version, created_at, program_study "
                 "FROM `user` WHERE email = %s OR npm = %s",
                 (identifier, identifier),
             )

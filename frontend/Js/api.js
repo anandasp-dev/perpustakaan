@@ -11,21 +11,33 @@
 
   function coverUrl(cover) {
     if (!cover) return DEFAULT_COVER;
-    if (/^(https?:|data:)/i.test(cover)) return cover;
-    if (cover.indexOf("/") !== -1) {
-      return encodeURI(cover.charAt(0) === "/" ? cover : "/" + cover);
+    const raw = String(cover).trim();
+    if (/^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=]+$/i.test(raw)) return raw;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (raw.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(raw)) return DEFAULT_COVER;
+    if (raw.indexOf("/") !== -1) {
+      return encodeURI(raw.charAt(0) === "/" ? raw : "/" + raw);
     }
-    return "/assets/" + encodeURIComponent(cover);
+    return "/assets/" + encodeURIComponent(raw);
   }
 
   function avatarUrl(avatar) {
     if (!avatar) return "";
-    if (/^(https?:|data:)/i.test(avatar)) return avatar;
-    return avatar.charAt(0) === "/" ? avatar : "/" + avatar;
+    const raw = String(avatar).trim();
+    if (/^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=]+$/i.test(raw)) return raw;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (raw.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(raw)) return "";
+    return raw.charAt(0) === "/" ? raw : "/" + raw;
   }
 
   async function request(url, options) {
-    const response = await fetch(url, Object.assign({ credentials: "same-origin" }, options || {}));
+    const opts = Object.assign({ credentials: "same-origin" }, options || {});
+    const method = String(opts.method || "GET").toUpperCase();
+    if (method !== "GET" && method !== "HEAD") {
+      opts.headers = Object.assign({ "X-Requested-With": "XMLHttpRequest" }, opts.headers || {});
+    }
+
+    const response = await fetch(url, opts);
     const body = await response.json().catch(function () { return {}; });
     if (!response.ok) {
       const error = new Error(body.message || "Permintaan gagal");

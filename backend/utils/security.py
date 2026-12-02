@@ -5,6 +5,8 @@ import secrets
 
 ALGORITHM = "pbkdf2_sha256"
 ITERATIONS = 600_000
+MIN_ITERATIONS = 10_000
+MAX_ITERATIONS = 5_000_000
 SALT_BYTES = 16
 
 
@@ -17,18 +19,22 @@ def _derive(password, salt, iterations):
 
 def hash_password(password):
     """Hasilkan 'pbkdf2_sha256$iterasi$salt$hash' untuk disimpan di DB."""
+    if not isinstance(password, str) or not password:
+        raise ValueError("Password tidak valid")
     salt = secrets.token_hex(SALT_BYTES)
     return f"{ALGORITHM}${ITERATIONS}${salt}${_derive(password, salt, ITERATIONS)}"
 
 
 def verify_password(password, stored_hash):
     """Cocokkan password dengan hash tersimpan. Format rusak -> False."""
+    if not isinstance(password, str) or not isinstance(stored_hash, str):
+        return False
     try:
         algorithm, iterations, salt, expected = stored_hash.split("$")
         iterations = int(iterations)
     except (ValueError, AttributeError):
         return False
-    if algorithm != ALGORITHM:
+    if algorithm != ALGORITHM or not (MIN_ITERATIONS <= iterations <= MAX_ITERATIONS) or not salt:
         return False
     return hmac.compare_digest(_derive(password, salt, iterations), expected)
 

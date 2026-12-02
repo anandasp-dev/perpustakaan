@@ -73,23 +73,26 @@ class Notification:
                     f"{name}: tunjukkan nomor {number} ke resepsionis sebelum {_tgl_jam(deadline)}.")
 
             elif status == "borrowed":
+                due = loan["due_date"].date() if isinstance(loan["due_date"], datetime) else loan["due_date"]
                 if loan["confirmed_at"] and loan["confirmed_at"] >= limit:
+                    jatuh_tempo = f" Jatuh tempo {_tgl(due)}." if due else ""
                     add("confirmed", loan, loan["confirmed_at"], "info", "book",
                         "Peminjaman dikonfirmasi",
-                        f"{name} resmi dipinjam. Jatuh tempo {_tgl(loan['due_date'])}.")
+                        f"{name} resmi dipinjam.{jatuh_tempo}")
 
-                days_left = (loan["due_date"] - today).days
-                if days_left < 0:
-                    add("overdue", loan,
-                        datetime.combine(loan["due_date"] + timedelta(days=1), time.min),
-                        "danger", "alert", "Buku terlambat dikembalikan",
-                        f"{name} terlambat {-days_left} hari. Segera kembalikan ke perpustakaan.")
-                elif days_left <= 1:
-                    kapan = "hari ini" if days_left == 0 else "besok"
-                    add("due_soon", loan,
-                        datetime.combine(loan["due_date"] - timedelta(days=1), time.min),
-                        "info", "clock", "Peminjaman hampir jatuh tempo",
-                        f"{name} jatuh tempo {kapan} ({_tgl(loan['due_date'])}).")
+                if due:
+                    days_left = (due - today).days
+                    if days_left < 0:
+                        add("overdue", loan,
+                            datetime.combine(due + timedelta(days=1), time.min),
+                            "danger", "alert", "Buku terlambat dikembalikan",
+                            f"{name} terlambat {-days_left} hari. Segera kembalikan ke perpustakaan.")
+                    elif days_left <= 1:
+                        kapan = "hari ini" if days_left == 0 else "besok"
+                        add("due_soon", loan,
+                            datetime.combine(due - timedelta(days=1), time.min),
+                            "info", "clock", "Peminjaman hampir jatuh tempo",
+                            f"{name} jatuh tempo {kapan} ({_tgl(due)}).")
 
             elif status == "returned" and loan["returned_at"]:
                 add("returned", loan, loan["returned_at"], "info", "book",

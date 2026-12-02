@@ -1,4 +1,6 @@
-from controllers.admin_controller import _check_profile   # aturan nama/email/HP yang sama dengan halaman admin
+from config import PRODUCTION
+from controllers.admin_controller import _check_profile
+from core import session
 from core.response import Response, error
 from database.db import cursor
 from models.member import Member, MemberRuleError, _KEEP_AVATAR
@@ -83,13 +85,18 @@ def update_profile(request):
                 avatar_value = save_avatar(user_id, raw_avatar)
             except AvatarError as exc:
                 return error(str(exc), 400)
+        else:
+            return error("Format foto profil tidak valid", 400)
 
     try:
         Member.update_own(user_id, *profile, avatar=avatar_value)
     except MemberRuleError as exc:
         return error(str(exc), 409)
 
-    return Response(200, {"profile": _profile_data(_load_profile(user_id))})
+    loaded = _load_profile(user_id)
+    if loaded is None:
+        return error("Akun tidak ditemukan", 404)
+    return Response(200, {"profile": _profile_data(loaded)})
 
 
 def change_password(request):
@@ -99,18 +106,25 @@ def change_password(request):
 
     if not isinstance(current_pw, str) or not current_pw:
         return error("Kata sandi saat ini wajib diisi", 400)
-    if not isinstance(new_pw, str) or not (MIN_PASSWORD <= len(new_pw) <= MAX_PASSWORD):
-        return error(f"Kata sandi baru harus {MIN_PASSWORD}-{MAX_PASSWORD} karakter", 400)
+    if not isinstance(new_pw, str) or not (MIN_PASSWORD <= len(new_pw) <= MAX_PASSWORD) or not new_pw.strip():
+        return error(f"Kata sandi baru harus {MIN_PASSWORD}-{MAX_PASSWORD} karakter dan tidak boleh hanya spasi", 400)
 
     user_id = request.user["id"]
     with cursor() as cur:
-        cur.execute("SELECT password_hash FROM `user` WHERE id = %s", (user_id,))
+        cur.execute("SELECT password_hash, token_version FROM `user` WHERE id = %s FOR UPDATE", (user_id,))
         row = cur.fetchone()
+        if row is None:
+            return error("Akun tidak ditemukan", 404)
+        if not verify_password(current_pw, row["password_hash"]):
+            return error("Kata sandi saat ini salah", 400)
 
-    if row is None:
-        return error("Akun tidak ditemukan", 404)
-    if not verify_password(current_pw, row["password_hash"]):
-        return error("Kata sandi saat ini salah", 400)
+        new_ver = int(row.get("token_version") or 1) + 1
+        cur.execute(
+            "UPDATE `user` SET password_hash = %s, token_version = %s WHERE id = %s",
+            (hash_password(new_pw), new_ver, user_id),
+        )
 
-    User.update_password(user_id, hash_password(new_pw))
-    return Response(200, {"message": "Kata sandi berhasil diperbarui"})
+    new_token = session.create(user_id, token_version=new_ver)
+    resp = Response(200, {"message": "Kata sandi berhasil diperbarui"})
+    resp.set_cookie(session.COOKIE_NAME, new_token, max_age=session.SESSION_TTL, secure=PRODUCTION)
+    return resp
