@@ -1,6 +1,5 @@
 from datetime import datetime
 import re
-import time
 import traceback
 from zoneinfo import ZoneInfo
 
@@ -26,7 +25,6 @@ MAX_PASSWORD = 128
 FORGOT_MESSAGE = "Jika email terdaftar, tautan pengaturan ulang password sudah dikirim. Cek juga folder Spam."
 BAD_LINK_MESSAGE = "Tautan tidak valid atau sudah kedaluwarsa. Silakan minta tautan baru."
 FORGOT_COOLDOWN = 60  # detik
-_last_forgot = {}  # {user_id: waktu permintaan terakhir}
 
 LOGIN_WINDOW = 300          # 5 menit
 LOGIN_MAX_PER_ACCOUNT = 5   # maksimal gagal per kombinasi IP + identifier
@@ -69,12 +67,12 @@ def _record_daily_login_visit(user):
             cur.execute(
                 "SELECT id FROM kunjungan "
                 "WHERE user_id = %s AND visit_date = %s "
-                "LIMIT 1",
+                "LIMIT 1 FOR UPDATE",
                 (user["id"], today),
             )
             if cur.fetchone() is None:
                 cur.execute(
-                    "INSERT INTO kunjungan "
+                    "INSERT IGNORE INTO kunjungan "
                     "(user_id, visitor_name, visit_date, time_in, purpose) "
                     "VALUES (%s, %s, %s, %s, 'Login portal anggota')",
                     (user["id"], visitor_name, today, time_in),
@@ -100,10 +98,10 @@ def register(request):
         return error("Format email tidak valid", 400)
     if not PHONE_RE.fullmatch(phone):
         return error("Nomor HP harus diawali 08, hanya angka, 10-13 digit", 400)
-    if program_study and len(program_study) > 120:
-        return error("Program studi maksimal 120 karakter", 400)
-    if not isinstance(password, str) or not (MIN_PASSWORD <= len(password) <= MAX_PASSWORD):
-        return error(f"Password harus {MIN_PASSWORD}-{MAX_PASSWORD} karakter", 400)
+    if program_study and len(program_study) > 100:
+        return error("Program studi maksimal 100 karakter", 400)
+    if not isinstance(password, str) or not (MIN_PASSWORD <= len(password) <= MAX_PASSWORD) or not password.strip():
+        return error(f"Password harus {MIN_PASSWORD}-{MAX_PASSWORD} karakter dan tidak boleh hanya spasi", 400)
 
     try:
         user_id = User.create(
@@ -162,19 +160,20 @@ def login(request):
         rate_limit.hit("login_acct", acct_key, LOGIN_MAX_PER_ACCOUNT, LOGIN_WINDOW)
         return gagal
 
+    token_version = 1
     with cursor() as cur:
-        cur.execute("SHOW COLUMNS FROM `user` LIKE 'status'")
-        if cur.fetchone() is not None:
-            cur.execute("SELECT status FROM `user` WHERE id = %s", (user["id"],))
-            st = cur.fetchone()
-            if st and st.get("status") not in (None, "active"):
+        cur.execute("SELECT status, token_version FROM `user` WHERE id = %s", (user["id"],))
+        st = cur.fetchone()
+        if st:
+            if st.get("status") not in (None, "active"):
                 return error("Akun Anda sedang dinonaktifkan atau ditangguhkan. Hubungi administrator.", 403)
+            token_version = int(st.get("token_version") or 1)
 
     rate_limit.reset("login_acct", acct_key)
     _record_daily_login_visit(user)
 
-    session.destroy(request.cookies.get(session.COOKIE_NAME))  # buang sesi lama
-    token = session.create(user["id"])
+    session.destroy(request.cookies.get(session.COOKIE_NAME))
+    token = session.create(user["id"], token_version=token_version)
     response = Response(200, auth_view.login_ok(user))
     response.set_cookie(
         session.COOKIE_NAME, token, max_age=session.SESSION_TTL, secure=PRODUCTION
@@ -183,6 +182,8 @@ def login(request):
 
 
 def logout(request):
+    if request.user and request.user.get("id"):
+        session.destroy_user(request.user["id"])
     session.destroy(request.cookies.get(session.COOKIE_NAME))
     response = Response(200, auth_view.logout_ok())
     response.clear_cookie(session.COOKIE_NAME)
@@ -200,9 +201,8 @@ def forgot(request):
         return error("Format email tidak valid", 400)
 
     user = User.find_by_email(email)
-    now = time.time()
-    if user and user.get("status") in (None, "active") and now - _last_forgot.get(user["id"], 0) >= FORGOT_COOLDOWN:
-        _last_forgot[user["id"]] = now
+    allowed, _ = rate_limit.hit("forgot_email", email, 1, FORGOT_COOLDOWN)
+    if allowed and user and user.get("status") in (None, "active"):
         token = reset_store.create(user["id"])
         link = f"{APP_BASE_URL}/Pages/reset?token={token}"
         try:
@@ -225,13 +225,17 @@ def reset(request):
     token = body.get("token")
     password = body.get("password")
 
-    if not isinstance(password, str) or not (MIN_PASSWORD <= len(password) <= MAX_PASSWORD):
-        return error(f"Password harus {MIN_PASSWORD}-{MAX_PASSWORD} karakter", 400)
+    if not isinstance(password, str) or not (MIN_PASSWORD <= len(password) <= MAX_PASSWORD) or not password.strip():
+        return error(f"Password harus {MIN_PASSWORD}-{MAX_PASSWORD} karakter dan tidak boleh hanya spasi", 400)
 
     user_id = reset_store.consume(token)
     if user_id is None:
         return error(BAD_LINK_MESSAGE, 400)
 
-    User.update_password(user_id, hash_password(password))
+    with cursor() as cur:
+        cur.execute(
+            "UPDATE `user` SET password_hash = %s, token_version = COALESCE(token_version, 1) + 1 WHERE id = %s",
+            (hash_password(password), user_id),
+        )
     session.destroy_user(user_id)
     return Response(200, {"message": "Password berhasil diubah. Silakan login."})

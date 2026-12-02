@@ -1,6 +1,7 @@
 import base64
 import binascii
 import os
+import traceback
 
 import config
 from database.db import cursor
@@ -44,40 +45,55 @@ def _ensure_cover_column():
                 cur.execute("ALTER TABLE buku MODIFY COLUMN cover MEDIUMTEXT NULL")
         _column_checked = True
     except Exception:
-        pass
+        traceback.print_exc()
 
 
-def save_cover(book_id, data_url):
-    """Validasi gambar dan kembalikan Data URL Base64 untuk disimpan di database (aman untuk Vercel)."""
+def _validate_image_data_url(data_url, max_bytes, error_cls, label):
+    """Validasi Data URL gambar (JPG/PNG/WEBP) dan kembalikan string Base64 bersih."""
     if not isinstance(data_url, str) or not data_url.startswith("data:") or ";base64," not in data_url:
-        raise CoverError("Format gambar tidak valid")
+        raise error_cls(f"Format {label} tidak valid")
 
     header, encoded = data_url.split(";base64,", 1)
     mime = header[5:].strip().lower()
     if mime not in _TYPES:
-        raise CoverError("Gambar harus berformat JPG, PNG, atau WEBP")
+        raise error_cls(f"{label.capitalize()} harus berformat JPG, PNG, atau WEBP")
 
     clean_b64 = "".join(encoded.split())
+    if not clean_b64:
+        raise error_cls(f"Data {label} kosong")
+    if len(clean_b64) > (max_bytes * 4 // 3) + 16:
+        raise error_cls(f"Ukuran {label} terlalu besar (maksimal {max_bytes // 1000} KB)")
+
     try:
         raw = base64.b64decode(clean_b64, validate=True)
     except (binascii.Error, ValueError):
-        raise CoverError("Data gambar rusak")
-    if len(raw) > MAX_COVER_BYTES:
-        raise CoverError("Ukuran gambar terlalu besar (maksimal 800 KB)")
+        raise error_cls(f"Data {label} rusak")
+
+    if len(raw) > max_bytes:
+        raise error_cls(f"Ukuran {label} terlalu besar (maksimal {max_bytes // 1000} KB)")
 
     _, magic = _TYPES[mime]
-    if not raw.startswith(magic) or (mime == "image/webp" and raw[8:12] != b"WEBP"):
-        raise CoverError("Isi berkas bukan gambar yang valid")
+    if not raw.startswith(magic) or (mime == "image/webp" and (len(raw) < 12 or raw[8:12] != b"WEBP")):
+        raise error_cls("Isi berkas bukan gambar yang valid")
 
-    _ensure_cover_column()
     return f"data:{mime};base64,{clean_b64}"
+
+
+def save_cover(book_id, data_url):
+    """Validasi gambar sampul dan kembalikan Data URL Base64 untuk disimpan di database."""
+    result = _validate_image_data_url(data_url, MAX_COVER_BYTES, CoverError, "gambar")
+    _ensure_cover_column()
+    return result
 
 
 def delete_cover_file(path):
     """Hapus berkas sampul lama jika masih memakai file lokal; abaikan jika Data URL atau Read-Only."""
-    if not path or path.startswith("data:") or not path.startswith(COVER_PREFIX):
+    if not isinstance(path, str) or not path or path.startswith("data:") or not path.startswith(COVER_PREFIX):
         return
-    target = os.path.join(COVER_DIR, os.path.basename(path))
+    base_dir = os.path.abspath(COVER_DIR)
+    target = os.path.abspath(os.path.join(base_dir, os.path.basename(path)))
+    if not target.startswith(base_dir + os.sep):
+        return
     try:
         os.remove(target)
     except OSError:
@@ -88,24 +104,4 @@ def save_avatar(user_id, data_url):
     """Validasi foto profil dan kembalikan Data URL Base64 untuk disimpan di database."""
     if not data_url:
         return None
-    if not isinstance(data_url, str) or not data_url.startswith("data:") or ";base64," not in data_url:
-        raise AvatarError("Format foto profil tidak valid")
-
-    header, encoded = data_url.split(";base64,", 1)
-    mime = header[5:].strip().lower()
-    if mime not in _TYPES:
-        raise AvatarError("Foto profil harus berformat JPG, PNG, atau WEBP")
-
-    clean_b64 = "".join(encoded.split())
-    try:
-        raw = base64.b64decode(clean_b64, validate=True)
-    except (binascii.Error, ValueError):
-        raise AvatarError("Data foto profil rusak")
-    if len(raw) > MAX_AVATAR_BYTES:
-        raise AvatarError("Ukuran foto profil terlalu besar (maksimal 800 KB)")
-
-    _, magic = _TYPES[mime]
-    if not raw.startswith(magic) or (mime == "image/webp" and raw[8:12] != b"WEBP"):
-        raise AvatarError("Isi berkas bukan gambar yang valid")
-
-    return f"data:{mime};base64,{clean_b64}"
+    return _validate_image_data_url(data_url, MAX_AVATAR_BYTES, AvatarError, "foto profil")

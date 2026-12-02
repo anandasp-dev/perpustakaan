@@ -45,54 +45,32 @@ def get_connection(use_database: bool = True):
 
 @contextmanager
 def cursor():
-    """
-    Otomatis commit kalau sukses, rollback kalau error, dan koneksi selalu ditutup.
-    Dilengkapi auto-reconnect jika koneksi idle terputus (gone away).
-    """
+    """Otomatis commit kalau sukses, rollback kalau error, dan koneksi selalu ditutup."""
     conn = None
     cur = None
-    max_attempts = 2
-
-    for attempt in range(max_attempts):
-        try:
-            conn = get_connection()
-            cur = conn.cursor(dictionary=True, buffered=True)
-            yield cur
-            conn.commit()
-            break
-        except (mysql.connector.OperationalError, mysql.connector.InterfaceError) as e:
-            if conn:
-                try:
-                    conn.rollback()
-                except Exception:
-                    pass
-                try:
-                    conn.close()
-                except Exception:
-                    pass
-
-            if attempt < max_attempts - 1:
-                time.sleep(1)
-                continue
-            raise e
-        except Exception:
-            if conn:
-                try:
-                    conn.rollback()
-                except Exception:
-                    pass
-            raise
-        finally:
-            if cur is not None:
-                try:
-                    cur.close()
-                except Exception:
-                    pass
-            if conn is not None:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
+    try:
+        conn = get_connection()
+        cur = conn.cursor(dictionary=True, buffered=True)
+        yield cur
+        conn.commit()
+    except Exception:
+        if conn is not None:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        raise
+    finally:
+        if cur is not None:
+            try:
+                cur.close()
+            except Exception:
+                pass
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def _split_statements(script: str) -> list:
@@ -105,7 +83,7 @@ def _split_statements(script: str) -> list:
 def init_db() -> None:
     """Inisialisasi database dilewati saat di production / Vercel."""
     if PRODUCTION:
-        return  # Lewati otomatis karena database sudah ada di Clever Cloud
+        return
 
     conn = get_connection(use_database=False)
     try:

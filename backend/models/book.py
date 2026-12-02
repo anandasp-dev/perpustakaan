@@ -1,5 +1,5 @@
+import mysql.connector
 from database.db import cursor
-
 # nama kategori baku yang boleh disimpan (sama dengan yang dipakai filter di halaman member)
 CATEGORIES = ("Fiction", "Arts", "Self-growth", "History", "Nature", "Design")
 
@@ -182,33 +182,17 @@ class Book:
         """Tambah buku baru beserta sinopsis."""
         with cursor() as cur:
             Book._ensure_unique(cur, title, author, isbn=isbn)
+            try:
+                cur.execute(
+                    "INSERT INTO buku (title, author, category, isbn, stock) VALUES (%s, %s, %s, %s, %s)",
+                    (title, author, category, isbn, total),
+                )
+            except mysql.connector.Error as exc:
+                if exc.errno == 1062:
+                    raise BookRuleError("Buku atau nomor ISBN sudah terdaftar") from exc
+                raise
+            return Book._admin_get(cur, cur.lastrowid)
 
-            cur.execute(
-                """
-                INSERT INTO buku
-                (title, author, synopsis, category, isbn, stock)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                """,
-                (title, author, synopsis, category, isbn, total),
-            )
-
-            new_book_id = cur.lastrowid
-
-        # Kembalikan data yang sudah disimpan tanpa query tambahan
-        return {
-            "id": new_book_id,
-            "title": title,
-            "author": author,
-            "synopsis": synopsis,
-            "category": category,
-            "isbn": isbn,
-            "stock": total,
-            "cover": None,
-            "active": 0,
-        }
-
-
-    
     @staticmethod
     def admin_update(book_id, title, author, category, total, isbn=None, synopsis=""):
         """Ubah data buku beserta sinopsis."""
@@ -249,44 +233,16 @@ class Book:
                     "(eksemplar yang sedang dipinjam atau dibooking)"
                 )
 
-            available = total - active
-
-            cur.execute(
-                """
-                UPDATE buku
-                SET title = %s,
-                    author = %s,
-                    synopsis = %s,
-                    category = %s,
-                    isbn = %s,
-                    stock = %s
-                WHERE id = %s
-                """,
-                (
-                    title,
-                    author,
-                    synopsis,
-                    category,
-                    isbn,
-                    available,
-                    book_id
+            try:
+                cur.execute(
+                    "UPDATE buku SET title = %s, author = %s, category = %s, isbn = %s, stock = %s WHERE id = %s",
+                    (title, author, category, isbn, total - active, book_id),
                 )
-            )
-
-            old_cover = existing_book["cover"]
-
-        return {
-            "id": book_id,
-            "title": title,
-            "author": author,
-            "synopsis": synopsis,
-            "category": category,
-            "isbn": isbn,
-            "stock": available,
-            "cover": old_cover,
-            "active": active,
-        }
-
+            except mysql.connector.Error as exc:
+                if exc.errno == 1062:
+                    raise BookRuleError("Buku atau nomor ISBN sudah dipakai buku lain") from exc
+                raise
+            return Book._admin_get(cur, book_id)
 
     @staticmethod
     def admin_delete(book_id):

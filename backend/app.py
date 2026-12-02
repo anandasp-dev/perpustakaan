@@ -104,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self._handle()
 
-    do_POST = do_PUT = do_PATCH = do_DELETE = do_GET
+    do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = do_GET
 
     def _handle(self):
         try:
@@ -114,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
                     error("Permintaan lintas-origin tidak diizinkan", 403).send(self)
                     return
                 router.dispatch(request).send(self)
-            elif request.method != "GET":
+            elif request.method not in ("GET", "HEAD"):
                 error("Method tidak diizinkan", 405).send(self)
             elif request.path == "/":
                 query = urlsplit(self.path).query
@@ -122,23 +122,25 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._serve_static(request)
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError, TimeoutError):
-            # Diabaikan karena klien sudah menutup koneksi atau timeout
             pass
         except Exception:
             traceback.print_exc()
             try:
                 error("Terjadi kesalahan pada server", 500).send(self)
             except Exception:
-                pass  # Mencegah error susulan jika socket sudah tertutup
+                pass
 
     def _current_user(self, request):
         token = request.cookies.get(session.COOKIE_NAME)
-        user_id = session.get_user_id(token)
-        if not user_id:
+        sess = session.get_session(token)
+        if not sess:
             return None
+        user_id, token_ver = sess
         user = User.find_by_id(user_id)
         if user is None or user.get("status") not in (None, "active"):
             session.destroy(token)
+            return None
+        if int(user.get("token_version") or 1) != int(token_ver):
             return None
         return user
 
@@ -156,9 +158,10 @@ class Handler(BaseHTTPRequestHandler):
 
         level = access_level(full)
         if level != "public":
+            has_cookie = bool(request.cookies.get(session.COOKIE_NAME))
             user = self._current_user(request)
             if user is None:
-                self._redirect(LOGIN_PAGE)
+                self._redirect(LOGIN_PAGE, clear_session=has_cookie)
                 return
             if level == "admin" and user["role"] != "admin":
                 error("Anda tidak punya akses", 403).send(self)
@@ -176,10 +179,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
         self._send_security_headers()
         self.end_headers()
-        self.wfile.write(data)
+        if request.method != "HEAD":
+            self.wfile.write(data)
 
-    def _redirect(self, location):
-        # Pastikan redirect tetap internal (tolak '//domain-luar' atau karakter newline)
+    def _redirect(self, location, clear_session=False):
         clean = location.replace("\r", "").replace("\n", "")
         if not clean.startswith("/") or clean.startswith("//"):
             clean = LOGIN_PAGE
@@ -187,6 +190,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Location", clean)
         self.send_header("Content-Length", "0")
         self.send_header("Cache-Control", "no-store")
+        if clear_session:
+            cookie = f"{session.COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+            if PRODUCTION:
+                cookie += "; Secure"
+            self.send_header("Set-Cookie", cookie)
         self._send_security_headers()
         self.end_headers()
 

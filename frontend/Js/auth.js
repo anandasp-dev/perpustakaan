@@ -69,7 +69,10 @@
     const response = await fetch(url, {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest"
+      },
       body: JSON.stringify(data)
     });
     const body = await response.json().catch(() => ({}));
@@ -79,7 +82,7 @@
   // ---------- Aturan input ----------
   const NPM_RE = /^[0-9]{12}$/;
   const PHONE_RE = /^08[0-9]{8,11}$/;
-
+  const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
   function onlyDigits(inputId, maxLength) {
     const input = document.getElementById(inputId);
     if (!input) return;
@@ -136,6 +139,10 @@
     }
     if (!programStudy) {
       showToast("Pilih program studi terlebih dahulu.");
+      return;
+    }
+    if (!EMAIL_RE.test(email)) {
+      showToast("Format alamat email tidak valid.");
       return;
     }
     if (!PHONE_RE.test(phone)) {

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import mysql.connector
 
@@ -21,51 +21,17 @@ class MemberRuleError(Exception):
     """Anggota ada, tapi aturan tidak mengizinkan."""
 
 
-_STATUS_READY = False
-_AVATAR_READY = False
 _KEEP_AVATAR = object()
 
 
 def ensure_status_column():
-    """Pastikan kolom `status` dan `deactivated_at` tersedia di tabel `user`."""
-    global _STATUS_READY
-    if _STATUS_READY:
-        return
-    with cursor() as cur:
-        cur.execute("SHOW COLUMNS FROM `user` LIKE 'status'")
-        if cur.fetchone() is None:
-            cur.execute(
-                "ALTER TABLE `user` "
-                "ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'active' AFTER role"
-            )
-        cur.execute("SHOW COLUMNS FROM `user` LIKE 'deactivated_at'")
-        if cur.fetchone() is None:
-            cur.execute(
-                "ALTER TABLE `user` "
-                "ADD COLUMN deactivated_at DATETIME NULL DEFAULT NULL AFTER status"
-            )
-    _STATUS_READY = True
+    """Kolom `status` dan `deactivated_at` sudah tersedia di skema database."""
+    return
 
 
 def ensure_avatar_column():
-    """Pastikan kolom `avatar` (MEDIUMTEXT) tersedia di tabel `user`."""
-    global _AVATAR_READY
-    if _AVATAR_READY:
-        return
-    with cursor() as cur:
-        cur.execute(
-            "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
-            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user' AND COLUMN_NAME = 'avatar'"
-        )
-        row = cur.fetchone()
-        if row is None:
-            cur.execute(
-                "ALTER TABLE `user` "
-                "ADD COLUMN avatar MEDIUMTEXT NULL AFTER program_study"
-            )
-        elif str(row.get("DATA_TYPE", "")).lower() not in ("mediumtext", "longtext"):
-            cur.execute("ALTER TABLE `user` MODIFY COLUMN avatar MEDIUMTEXT NULL")
-    _AVATAR_READY = True
+    """Kolom `avatar` (MEDIUMTEXT) sudah tersedia di skema database."""
+    return
 
 
 # urutan yang diizinkan (isi ORDER BY dipilih dari daftar ini, tidak pernah dari kiriman pengguna)
@@ -115,9 +81,10 @@ class Member:
                 params.append(int(code))
             conditions.append("(" + " OR ".join(parts) + ")")
 
-        if status in ("active", "suspended"):
-            conditions.append("u.status = %s")
-            params.append(status)
+        if status in ("suspended", "inactive"):
+            conditions.append("u.status <> 'active'")
+        elif status == "active":
+            conditions.append("u.status = 'active'")
 
         where = " WHERE " + " AND ".join(conditions)
         order = _SORTS.get(sort, _SORTS["recent"])
@@ -142,7 +109,7 @@ class Member:
         with cursor() as cur:
             cur.execute(
                 "SELECT COUNT(*) AS total, "
-                "COALESCE(SUM(u.status = 'suspended'), 0) AS suspended, "
+                "COALESCE(SUM(u.status <> 'active'), 0) AS suspended, "
                 "COALESCE(SUM(YEAR(created_at) = YEAR(%s) "
                 "AND MONTH(created_at) = MONTH(%s)), 0) AS new_month "
                 "FROM `user` u WHERE role = 'member'",
@@ -158,7 +125,7 @@ class Member:
     @staticmethod
     def admin_create(name, npm, email, phone, program_study, password, status="active"):
         ensure_status_column()
-        clean_status = status if status in ("active", "suspended") else "active"
+        clean_status = status if status in ("active", "inactive", "suspended") else "active"
         with cursor() as cur:
             cur.execute(
                 "SELECT email FROM `user` WHERE npm = %s OR email = %s LIMIT 1",
@@ -203,7 +170,7 @@ class Member:
                 raise MemberRuleError("Email sudah dipakai akun lain")
 
             clean_status = (
-                status if status in ("active", "suspended") else existing.get("status", "active")
+                status if status in ("active", "inactive", "suspended") else existing.get("status", "active")
             )
             cur.execute(
                 "UPDATE `user` "
@@ -222,6 +189,13 @@ class Member:
     def admin_delete(member_id):
         """Hapus anggota. Ditolak kalau masih punya pinjaman aktif atau riwayat pengembalian."""
         with cursor() as cur:
+            cur.execute(
+                "DELETE FROM peminjaman WHERE user_id = %s AND status IN ('cancelled', 'expired')",
+                (member_id,),
+            )
+            cur.execute("UPDATE kunjungan SET user_id = NULL WHERE user_id = %s", (member_id,))
+            cur.execute("DELETE FROM `user` WHERE id = %s", (member_id,))
+            
             cur.execute(
                 "SELECT id FROM `user` WHERE id = %s AND role = 'member' FOR UPDATE",
                 (member_id,),
@@ -259,6 +233,8 @@ class Member:
         """Data profil milik satu akun, plus kunjungan bulan ini."""
         ensure_avatar_column()
         today = _today_wib()
+        month_start = today.replace(day=1)
+        next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
         with cursor() as cur:
             cur.execute(
                 "SELECT id, npm, full_name, email, phone, program_study, avatar, role, status, created_at "
@@ -271,10 +247,8 @@ class Member:
 
             cur.execute(
                 "SELECT COUNT(*) AS total FROM kunjungan "
-                "WHERE user_id = %s "
-                "AND YEAR(visit_date) = YEAR(%s) "
-                "AND MONTH(visit_date) = MONTH(%s)",
-                (user_id, today, today),
+                "WHERE user_id = %s AND visit_date >= %s AND visit_date < %s",
+                (user_id, month_start, next_month),
             )
             row["visits_this_month"] = cur.fetchone()["total"]
             return row

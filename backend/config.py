@@ -24,11 +24,12 @@ def _load_env_file():
 
 _load_env_file()
 
-DB_HOST = os.environ.get("DB_HOST", "127.0.0.1")
-DB_PORT = int(os.environ.get("DB_PORT", "3306"))
-DB_USER = os.environ.get("DB_USER", "root")
-DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
-DB_NAME = os.environ.get("DB_NAME", "perpustakaan")
+# Konfigurasi Database dengan nilai langsung dari Clever Cloud
+DB_HOST = os.environ.get("DB_HOST", os.environ.get("MYSQL_ADDON_HOST", "btbme109w697mgx0v57j-mysql.services.clever-cloud.com"))
+DB_PORT = int(os.environ.get("DB_PORT", os.environ.get("MYSQL_ADDON_PORT", "3306")))
+DB_USER = os.environ.get("DB_USER", os.environ.get("MYSQL_ADDON_USER", "ugx52wfzpzh61g7j"))
+DB_PASSWORD = os.environ.get("DB_PASSWORD", os.environ.get("MYSQL_ADDON_PASSWORD", "m8C9PoROLTMMYKaRAKq7"))
+DB_NAME = os.environ.get("DB_NAME", os.environ.get("MYSQL_ADDON_DB", "btbme109w697mgx0v57j"))
 
 PORT = int(os.environ.get("PORT", "3000"))
 HOST = os.environ.get("APP_HOST", "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")

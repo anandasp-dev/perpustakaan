@@ -21,8 +21,6 @@ def _today_wib():
     return datetime.now(WIB).date()
 
 
-# Kolom yang selalu diambil saat menampilkan pinjaman (digabung dengan data buku).
-# confirm_seconds_left = sisa detik sampai booking hangus berdasarkan waktu WIB server.
 _LOAN_SELECT = (
     "SELECT p.id, p.user_id, p.book_id, p.borrowed_at, p.due_date, p.confirmed_at, "
     "p.returned_at, p.status, p.renew_count, "
@@ -65,7 +63,7 @@ class Loan:
         """Admin mengubah jatuh tempo pinjaman yang sedang dipinjam."""
         with cursor() as cur:
             cur.execute(
-                "SELECT id, status, confirmed_at FROM peminjaman WHERE id = %s FOR UPDATE",
+                "SELECT id, status, borrowed_at, confirmed_at FROM peminjaman WHERE id = %s FOR UPDATE",
                 (loan_id,),
             )
             loan = cur.fetchone()
@@ -78,8 +76,11 @@ class Loan:
                 )
 
             start = loan["confirmed_at"].date() if loan["confirmed_at"] else _today_wib()
-            if new_due < start:
-                raise LoanRuleError("Jatuh tempo tidak boleh sebelum tanggal pinjam")
+            borrowed_day = loan["borrowed_at"].date() if loan.get("borrowed_at") else start
+            min_due = max(start, borrowed_day)
+
+            if new_due <= min_due:
+                raise LoanRuleError("Jatuh tempo minimal 1 hari setelah tanggal pinjam")
             if new_due > start + timedelta(days=MAX_DUE_DAYS):
                 raise LoanRuleError(
                     f"Jatuh tempo paling lama {MAX_DUE_DAYS} hari sejak tanggal pinjam"
@@ -122,7 +123,26 @@ class Loan:
         jatuh tempo = due_date (bawaan: hari ini + LOAN_DAYS)."""
         now = _now_wib()
         today = now.date()
+
+        if confirmed and due_date is not None:
+            if due_date <= today:
+                raise LoanRuleError("Jatuh tempo minimal 1 hari setelah tanggal pinjam")
+            if due_date > today + timedelta(days=MAX_DUE_DAYS):
+                raise LoanRuleError(
+                    f"Jatuh tempo paling lama {MAX_DUE_DAYS} hari sejak tanggal pinjam"
+                )
+
         with cursor() as cur:
+            cur.execute(
+                "SELECT id, role, status FROM `user` WHERE id = %s FOR UPDATE",
+                (user_id,),
+            )
+            borrower = cur.fetchone()
+            if borrower is None or borrower.get("role") != "member":
+                raise LoanNotFoundError("Anggota tidak ditemukan")
+            if borrower.get("status") not in (None, "active"):
+                raise LoanRuleError("Akun anggota sedang dinonaktifkan atau ditangguhkan")
+
             if book_id is not None:
                 cur.execute(
                     "SELECT id, stock FROM buku WHERE id = %s FOR UPDATE",
@@ -256,7 +276,7 @@ class Loan:
                 raise LoanRuleError("Pinjaman ini sudah tidak aktif")
             if loan["renew_count"] >= MAX_RENEWALS:
                 raise LoanRuleError(f"Pinjaman ini sudah diperpanjang {MAX_RENEWALS} kali")
-            if loan["due_date"] < today:
+            if loan["due_date"] is None or loan["due_date"] < today:
                 raise LoanRuleError(
                     "Pinjaman sudah lewat jatuh tempo, silakan hubungi petugas perpustakaan"
                 )
@@ -274,13 +294,14 @@ class Loan:
     def count_this_month(user_id):
         """Berapa pinjaman user yang dikonfirmasi di bulan berjalan (WIB)."""
         today = _today_wib()
+        month_start = today.replace(day=1)
+        next_month = (month_start + timedelta(days=32)).replace(day=1)
         with cursor() as cur:
             cur.execute(
                 "SELECT COUNT(*) AS total FROM peminjaman "
                 "WHERE user_id = %s AND status IN ('borrowed', 'returned') "
-                "AND YEAR(confirmed_at) = YEAR(%s) "
-                "AND MONTH(confirmed_at) = MONTH(%s)",
-                (user_id, today, today),
+                "AND confirmed_at >= %s AND confirmed_at < %s",
+                (user_id, month_start, next_month),
             )
             return cur.fetchone()["total"]
 
@@ -321,7 +342,6 @@ class Loan:
         conditions = []
         params = []
 
-        # "Terlambat" dan "Dipinjam" dipisah berdasarkan jatuh tempo (WIB)
         if status == "overdue":
             conditions.append("p.status = 'borrowed' AND p.due_date < %s")
             params.append(today)
@@ -337,7 +357,7 @@ class Loan:
             like = f"%{q}%"
             parts = ["u.full_name LIKE %s", "u.npm LIKE %s", "b.title LIKE %s"]
             params.extend([like, like, like])
-            code = q.upper().removeprefix("PN-").lstrip("0")   # "PN-0008" -> "8"
+            code = q.upper().removeprefix("PN-").lstrip("0")
             if code.isdigit():
                 parts.append("p.id = %s")
                 params.append(int(code))
@@ -418,7 +438,8 @@ class Loan:
         today = _today_wib()
         with cursor() as cur:
             cur.execute(
-                "SELECT id, user_id, book_id, status, confirmed_at, due_date FROM peminjaman WHERE id = %s FOR UPDATE",
+                "SELECT id, user_id, book_id, status, borrowed_at, confirmed_at, due_date "
+                "FROM peminjaman WHERE id = %s FOR UPDATE",
                 (loan_id,),
             )
             loan = cur.fetchone()
@@ -435,20 +456,7 @@ class Loan:
                     raise LoanNotFoundError("Buku tidak ditemukan. Gunakan kode BK-001 atau judul persis")
                 if len(matched_books) > 1:
                     raise LoanRuleError("Ada lebih dari satu buku yang cocok, gunakan kode BK-001")
-                
-                b_id = matched_books[0]["id"]
-                if b_id != loan["book_id"]:
-                    cur.execute("SELECT id, stock FROM buku WHERE id = %s FOR UPDATE", (b_id,))
-                    new_book = cur.fetchone()
-                    if not new_book:
-                        raise LoanNotFoundError("Buku baru tidak ditemukan")
-                    if new_book["stock"] <= 0:
-                        raise LoanRuleError(f"Stok buku \"{matched_books[0]['title']}\" sudah habis")
-
-                    # Kembalikan stok buku lama, kurangi stok buku baru
-                    cur.execute("UPDATE buku SET stock = stock + 1 WHERE id = %s", (loan["book_id"],))
-                    cur.execute("UPDATE buku SET stock = stock - 1 WHERE id = %s", (b_id,))
-                    new_book_id = b_id
+                new_book_id = matched_books[0]["id"]
 
             new_user_id = loan["user_id"]
             if member_query:
@@ -459,11 +467,55 @@ class Loan:
                     raise LoanRuleError("Ada lebih dari satu anggota yang cocok, gunakan NPM atau ID anggota")
                 new_user_id = matched_members[0]["id"]
 
+            if new_user_id != loan["user_id"]:
+                cur.execute(
+                    "SELECT id, status FROM `user` WHERE id = %s AND role = 'member' FOR UPDATE",
+                    (new_user_id,),
+                )
+                target_user = cur.fetchone()
+                if target_user is None:
+                    raise LoanNotFoundError("Anggota pengganti tidak ditemukan")
+                if target_user.get("status") not in (None, "active"):
+                    raise LoanRuleError("Akun anggota pengganti sedang dinonaktifkan")
+
+                cur.execute(
+                    "SELECT COUNT(*) AS total FROM peminjaman "
+                    "WHERE user_id = %s AND status IN ('pending', 'borrowed') AND id <> %s",
+                    (new_user_id, loan_id),
+                )
+                if cur.fetchone()["total"] >= MAX_ACTIVE_LOANS:
+                    raise LoanRuleError(f"Anggota tersebut sudah mencapai batas {MAX_ACTIVE_LOANS} buku aktif")
+
+            if new_user_id != loan["user_id"] or new_book_id != loan["book_id"]:
+                cur.execute(
+                    "SELECT id FROM peminjaman "
+                    "WHERE user_id = %s AND book_id = %s AND status IN ('pending', 'borrowed') AND id <> %s",
+                    (new_user_id, new_book_id, loan_id),
+                )
+                if cur.fetchone() is not None:
+                    raise LoanRuleError("Anggota tersebut sudah meminjam atau membooking buku yang sama")
+
+            if new_book_id != loan["book_id"]:
+                # Kunci berurutan berdasarkan ID untuk mencegah deadlock
+                first_id, second_id = sorted([loan["book_id"], new_book_id])
+                cur.execute("SELECT id, stock FROM buku WHERE id IN (%s, %s) FOR UPDATE", (first_id, second_id))
+                books_map = {r["id"]: r for r in cur.fetchall()}
+                new_book = books_map.get(new_book_id)
+                if not new_book:
+                    raise LoanNotFoundError("Buku baru tidak ditemukan")
+                if new_book["stock"] <= 0:
+                    raise LoanRuleError("Stok buku pengganti sudah habis")
+
+                cur.execute("UPDATE buku SET stock = stock + 1 WHERE id = %s", (loan["book_id"],))
+                cur.execute("UPDATE buku SET stock = stock - 1 WHERE id = %s", (new_book_id,))
+
             new_due = loan["due_date"]
             if due_date is not None:
                 start = loan["confirmed_at"].date() if loan["confirmed_at"] else today
-                if due_date < start:
-                    raise LoanRuleError("Jatuh tempo tidak boleh sebelum tanggal pinjam")
+                borrowed_day = loan["borrowed_at"].date() if loan.get("borrowed_at") else start
+                min_due = max(start, borrowed_day)
+                if due_date <= min_due:
+                    raise LoanRuleError("Jatuh tempo minimal 1 hari setelah tanggal pinjam")
                 if due_date > start + timedelta(days=MAX_DUE_DAYS):
                     raise LoanRuleError(
                         f"Jatuh tempo paling lama {MAX_DUE_DAYS} hari sejak tanggal pinjam"
