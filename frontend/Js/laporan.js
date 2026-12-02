@@ -428,7 +428,7 @@ if (window.lucide) lucide.createIcons();
       );
     }
 
-    // 5. Tabel Ringkasan Terperinci
+    // 5. Tabel Ringkasan Terperinci (menjaga struktur dropdown accordion)
     const tbody = document.querySelector(".summary-table tbody");
     if (tbody) {
       const barisData = [
@@ -465,11 +465,25 @@ if (window.lucide) lucide.createIcons();
       barisData.forEach(function (item) {
         const tr = tbody.querySelector('tr[data-cat="' + item.cat + '"]');
         if (!tr) return;
-        tr.innerHTML =
-          "<td><b>" + item.label + "</b></td>" +
-          "<td>" + item.rincian + "</td>" +
-          "<td>" + item.hasil + "</td>" +
-          "<td>" + item.periode + "</td>";
+        const nilaiKolom = [
+          "<b>" + item.label + "</b>",
+          item.rincian,
+          item.hasil,
+          item.periode
+        ];
+        const cells = tr.querySelectorAll("td");
+        if (cells.length === 4) {
+          cells.forEach(function (td, idx) {
+            const wrap = td.querySelector(":scope > .acc-val");
+            if (wrap) wrap.innerHTML = nilaiKolom[idx];
+            else td.innerHTML = nilaiKolom[idx];
+          });
+        } else {
+          delete tr.dataset.accInit;
+          tr.innerHTML = nilaiKolom.map(function (html) {
+            return "<td>" + html + "</td>";
+          }).join("");
+        }
       });
     }
   }

@@ -67,7 +67,7 @@ def _record_daily_login_visit(user):
             cur.execute(
                 "SELECT id FROM kunjungan "
                 "WHERE user_id = %s AND visit_date = %s "
-                "LIMIT 1 FOR UPDATE",
+                "LIMIT 1",
                 (user["id"], today),
             )
             if cur.fetchone() is None:
@@ -170,6 +170,10 @@ def login(request):
             token_version = int(st.get("token_version") or 1)
 
     rate_limit.reset("login_acct", acct_key)
+    try:
+        User.touch_last_login(user["id"], _now_wib())
+    except Exception:
+        traceback.print_exc()
     _record_daily_login_visit(user)
 
     session.destroy(request.cookies.get(session.COOKIE_NAME))
@@ -232,10 +236,6 @@ def reset(request):
     if user_id is None:
         return error(BAD_LINK_MESSAGE, 400)
 
-    with cursor() as cur:
-        cur.execute(
-            "UPDATE `user` SET password_hash = %s, token_version = COALESCE(token_version, 1) + 1 WHERE id = %s",
-            (hash_password(password), user_id),
-        )
+    User.update_password(user_id, hash_password(password))
     session.destroy_user(user_id)
     return Response(200, {"message": "Password berhasil diubah. Silakan login."})

@@ -364,8 +364,8 @@
         font-variant-numeric: tabular-nums;
     }
 
-    .summary-table td:first-child,
-    .summary-table td:last-child {
+    .summary-table tr:not([data-acc-init="1"]) td:first-child,
+    .summary-table tr:not([data-acc-init="1"]) td:last-child {
         white-space: nowrap;
     }
 }
