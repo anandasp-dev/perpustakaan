@@ -139,7 +139,8 @@ def application(environ, start_response):
 
         full = resolve_static(request.path)
         if full is None:
-            return _send_json_response(error("Tidak ditemukan", 404), request.method, start_response)
+            # Jika file tidak ditemukan, alih-alih error, mental ke halaman login
+            return _redirect(LOGIN_PAGE, start_response)
 
         if request.path.lower().endswith(".html"):
             qs = environ.get("QUERY_STRING", "")
@@ -171,4 +172,5 @@ def application(environ, start_response):
 
     except Exception:
         traceback.print_exc()
-        return _send_json_response(error("Terjadi kesalahan pada server", 500), "GET", start_response)
+        # Jika terjadi error tak terduga saat akses URL langsung, amankan dengan mental ke login page!
+        return _redirect(LOGIN_PAGE, start_response)
