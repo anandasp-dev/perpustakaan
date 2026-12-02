@@ -24,38 +24,30 @@ def _load_env_file():
 
 _load_env_file()
 
+# Konfigurasi Server
 PORT = int(os.environ.get("PORT", "3000"))
 HOST = os.environ.get("APP_HOST", "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
 
-# Definisikan PRODUCTION terlebih dahulu di sini
+# Cek Mode Produksi
 PRODUCTION = (
     os.environ.get("APP_ENV", "").strip().lower() == "production"
     or os.environ.get("PRODUCTION", "").strip().lower() in ("1", "true", "yes")
 )
 
-# Konfigurasi Database Otomatis (Lokal vs Produksi)
 if PRODUCTION:
-    # Menggunakan database Clever Cloud saat di-deploy (Produksi)
     DB_HOST = os.environ.get("MYSQL_ADDON_HOST", "btbme109w697mgx0v57j-mysql.services.clever-cloud.com")
     DB_PORT = int(os.environ.get("MYSQL_ADDON_PORT", "3306"))
     DB_USER = os.environ.get("MYSQL_ADDON_USER", "ugx52wfzpzh61g7j")
-    DB_PASSWORD = os.environ.get("MYSQL_ADDON_PASSWORD", "m8C9Po...")
+    DB_PASSWORD = os.environ.get("MYSQL_ADDON_PASSWORD", "m8C9PoROLTMMYKaRAKq7")
     DB_NAME = os.environ.get("MYSQL_ADDON_DB", "btbme109w697mgx0v57j")
 else:
-    # Menggunakan database lokal XAMPP/Laragon saat di laptop/komputer kamu
     DB_HOST = os.environ.get("DB_HOST", "127.0.0.1")
     DB_PORT = int(os.environ.get("DB_PORT", "3306"))
     DB_USER = os.environ.get("DB_USER", "root")
     DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
     DB_NAME = os.environ.get("DB_NAME", "perpustakaan")
 
-PORT = int(os.environ.get("PORT", "3000"))
-HOST = os.environ.get("APP_HOST", "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
-PRODUCTION = (
-    os.environ.get("APP_ENV", "").strip().lower() == "production"
-    or os.environ.get("PRODUCTION", "").strip().lower() in ("1", "true", "yes")
-)
-
+# Direktori Path
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.dirname(BASE_DIR)
 FRONTEND_DIR = (
@@ -65,6 +57,7 @@ FRONTEND_DIR = (
 )
 SCHEMA_PATH = os.path.join(BASE_DIR, "database", "perpustakaan.sql")
 
+# Konfigurasi SMTP (Email)
 SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.gmail.com")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
 SMTP_USER = os.environ.get("SMTP_USER", "")
