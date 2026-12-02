@@ -12,8 +12,11 @@ if (window.lucide) lucide.createIcons();
 
   const LABEL_TUJUAN = {
     "Meminjam buku": "Meminjam buku",
+    "Membaca buku": "Membaca buku",
     "Login portal anggota": "Login portal web",
-    "Login portal web": "Login portal web"
+    "Login portal web": "Login portal web",
+    "Mengerjakan tugas": "Mengerjakan tugas",
+    "Other": "Other"
   };
 
   function loginUrl() {
@@ -54,15 +57,31 @@ if (window.lucide) lucide.createIcons();
 
   function pilihOpsiTujuan(selectEl, rawPurpose) {
     if (!selectEl) return;
-    const isPortal = rawPurpose === "Login portal anggota" || rawPurpose === "Login portal web";
-    const candidates = isPortal
-      ? ["Login portal anggota", "Login portal web"]
-      : ["Meminjam buku"];
+    const norm = String(rawPurpose || "").trim().toLowerCase();
+    const candidates = [];
+
+    if (norm === "login portal anggota" || norm === "login portal web") {
+      candidates.push("Login portal anggota", "Login portal web");
+    } else if (norm === "meminjam buku") {
+      candidates.push("Meminjam buku");
+    } else if (norm === "membaca buku") {
+      candidates.push("Membaca buku");
+    } else if (norm === "mengerjakan tugas") {
+      candidates.push("Mengerjakan tugas");
+    } else if (norm === "other") {
+      candidates.push("Other");
+    } else if (rawPurpose) {
+      candidates.push(rawPurpose, "Other");
+    }
+
     const opts = Array.from(selectEl.options || []).map(function (o) { return o.value; });
     const match = candidates.find(function (val) { return opts.includes(val); });
-    if (match) selectEl.value = match;
+    if (match) {
+      selectEl.value = match;
+    } else if (opts.includes("Other")) {
+      selectEl.value = "Other";
+    }
   }
-
   function toast(teks, galat) {
     let kotak = document.getElementById("admin-toast");
     if (!kotak) {
