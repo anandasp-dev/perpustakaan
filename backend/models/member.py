@@ -190,13 +190,6 @@ class Member:
         """Hapus anggota. Ditolak kalau masih punya pinjaman aktif atau riwayat pengembalian."""
         with cursor() as cur:
             cur.execute(
-                "DELETE FROM peminjaman WHERE user_id = %s AND status IN ('cancelled', 'expired')",
-                (member_id,),
-            )
-            cur.execute("UPDATE kunjungan SET user_id = NULL WHERE user_id = %s", (member_id,))
-            cur.execute("DELETE FROM `user` WHERE id = %s", (member_id,))
-            
-            cur.execute(
                 "SELECT id FROM `user` WHERE id = %s AND role = 'member' FOR UPDATE",
                 (member_id,),
             )
@@ -224,6 +217,7 @@ class Member:
                 "DELETE FROM peminjaman WHERE user_id = %s AND status IN ('cancelled', 'expired')",
                 (member_id,),
             )
+            cur.execute("UPDATE kunjungan SET user_id = NULL WHERE user_id = %s", (member_id,))
             cur.execute("DELETE FROM `user` WHERE id = %s", (member_id,))
 
         session.destroy_user(member_id)
